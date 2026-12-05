@@ -3,6 +3,16 @@
 All notable changes to dsh-full-remote (formerly dsh-reverse-proxy) are
 documented in this file.
 
+## Unreleased
+
+### Added
+
+- **Optional Task cockpit launcher.** Settings → Reverse proxy ends with a
+  per-browser switch that hides the cockpit launcher and its panel for that
+  browser; a phone that never touched it keeps its cockpit. Hiding it also
+  hides that page's confirmation sheet — approvals still appear in the
+  conversation.
+
 ## 0.5.0 (2026-10-22)
 
 ### Transport performance

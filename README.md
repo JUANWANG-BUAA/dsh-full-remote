@@ -241,6 +241,10 @@ flowchart LR
   interactions/navigation, not a second chat client or a public proxy-management
   API. PWA, background push, reload-persistent drafts and scoped sharing are not
   included.
+- The launcher is a per-browser preference: Settings → **Reverse proxy** ends
+  with a **Task cockpit launcher** card that hides it for that browser and can
+  show it again later. Hiding it also hides this page's confirmation sheet;
+  approvals still appear in the conversation.
 - Image paste/drop for `deepseek-v4-flash-vision-exp` (and other
   image-capable routes) goes through the same authenticated `/api`
   path. The default body cap is 160 MiB, matching Harness. Raster
