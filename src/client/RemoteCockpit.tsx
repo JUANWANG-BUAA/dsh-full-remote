@@ -5,6 +5,7 @@ import type { ReverseProxyTranslate } from './i18n.ts'
 import type { RemotePendingItem, RemotePendingState, RemoteSessionView } from './pending-source.ts'
 import type { CockpitConnection } from './cockpit-connection.ts'
 import css from './cockpit.module.css'
+import { useCockpitVisible, type CockpitPreference } from './cockpit-preference.ts'
 
 const UNKNOWN = { state: 'unknown' as const, refreshing: false, refreshFailed: false }
 const noSubscribe = () => () => {}
@@ -26,6 +27,8 @@ type Props = {
   canOpenSession?: boolean
   openSession: (id: string) => void
   renderItem: (item: RemotePendingItem) => ReactNode
+  /** Omitted only in standalone tests; the plugin always injects one. */
+  cockpit?: CockpitPreference
 }
 
 function kindLabel(item: RemotePendingItem, t: ReverseProxyTranslate) {
@@ -40,7 +43,14 @@ function sessionLabel(session: RemoteSessionView, t: ReverseProxyTranslate) {
   return t(session.running === false ? 'cockpit.stopped' : 'cockpit.unknown')
 }
 
-export function RemoteCockpit({ state, connection, t, canOpenSession = true, openSession, renderItem }: Props) {
+/** Renders the cockpit unless this browser turned its launcher off in settings. */
+export function RemoteCockpit({ cockpit, ...props }: Props) {
+  const visible = useCockpitVisible(cockpit)
+  if (!visible) return null
+  return <CockpitBody {...props} />
+}
+
+function CockpitBody({ state, connection, t, canOpenSession = true, openSession, renderItem }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [tab, setTab] = useState<'pending' | 'sessions'>('pending')
   const [selected, setSelected] = useState<string>()

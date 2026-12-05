@@ -8,6 +8,7 @@
  */
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import { RemoteCockpit } from './RemoteCockpit.tsx'
+import type { CockpitPreference } from './cockpit-preference.ts'
 import type { CockpitConnection } from './cockpit-connection.ts'
 import { useInteractionSubmission } from './use-interaction-submission.ts'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -37,6 +38,7 @@ export type InteractionOverlayInjected = {
   /** Test seam; omit in production so the overlay follows hostname/viewport. */
   enabled?: boolean
   connection?: CockpitConnection
+  cockpit?: CockpitPreference
   canOpenSession?: boolean
   openSession: (sessionId: string) => void
   answerApproval: (key: string, outcome: 'allowed-once' | 'rejected') => Promise<void>
@@ -80,6 +82,7 @@ export function InteractionOverlay({
   openSession,
   canOpenSession,
   connection,
+  cockpit,
   answerApproval,
   answerQuestion,
   cancelQuestion,
@@ -104,7 +107,7 @@ export function InteractionOverlay({
     if (connection?.getSnapshot().state !== 'connected') throw new Error(t('cockpit.offlineHint'))
     await operation()
   }
-  return <RemoteCockpit state={state} connection={connection} t={t}
+  return <RemoteCockpit state={state} connection={connection} cockpit={cockpit} t={t}
     canOpenSession={canOpenSession} openSession={openSession}
     renderItem={item => <InteractBody item={item} t={t} openSession={openSession} canOpenSession={canOpenSession}
       answerApproval={(key, outcome) => guard(() => answerApproval(key, outcome))}

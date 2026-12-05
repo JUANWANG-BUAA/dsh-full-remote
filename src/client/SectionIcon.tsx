@@ -17,6 +17,7 @@ export type SectionIconName =
   | 'devices'
   | 'check'
   | 'audit'
+  | 'cockpit'
 
 const GLYPHS: Record<SectionIconName, string> = {
   // Globe: ring plus one meridian, the endpoint other devices dial.
@@ -33,6 +34,8 @@ const GLYPHS: Record<SectionIconName, string> = {
   check: 'M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm2.6 3L7.2 9.4 5.6 7.8l-1.1 1.1 2.7 2.7 4.5-4.5-1.1-1.1Z',
   // Three stacked bars: the audit log rows.
   audit: 'M2 3.2h12v1.6H2zM2 7.2h12v1.6H2zM2 11.2h8.4v1.6H2z',
+  // Panel with a counter square: the cross-session cockpit launcher.
+  cockpit: 'M2 2h12v12H2V2Zm1.6 1.6v8.8h8.8V3.6H3.6ZM4.8 5h2.4v2.4H4.8V5Zm3.8 0h2.4v2.4H8.6V5ZM4.8 8.6h6.4v1.4H4.8V8.6Z',
 }
 
 export function SectionIcon({ name, size = 13 }: { name: SectionIconName, size?: number }) {
