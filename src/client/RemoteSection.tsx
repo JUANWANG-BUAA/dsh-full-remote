@@ -4,10 +4,11 @@
  * 18/600 title, 13px intro, grouped fields, primary action in the
  * status card. The shell owns the dialog chrome and nav.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AuditResult, InviteResult, ProxyApi, ProxyStatus, SelfCheckResult, SessionInfo, TunnelStatus } from './types.ts'
 import { DevicesSection } from './DevicesSection.tsx'
+import { useCockpitVisible, type CockpitPreference } from './cockpit-preference.ts'
 import { createVisibilityPolling } from './visibility-polling.ts'
 import type { ReverseProxyTranslate } from './i18n.ts'
 import { useLanguage, type LanguageController } from './language.ts'
@@ -20,7 +21,7 @@ import css from './remote.module.css'
 
 export type RemoteSectionProps =
   & PropsRuntime<'settings.section'>
-  & { api: ProxyApi, t: ReverseProxyTranslate, language?: LanguageController }
+  & { api: ProxyApi, t: ReverseProxyTranslate, language?: LanguageController, cockpit?: CockpitPreference }
 
 /** Only render QR SVG that looks like our own generator output. */
 function safeQrSvg(svg: string | undefined) {
@@ -52,8 +53,10 @@ function CopyField(props: {
   )
 }
 
-export function RemoteSection({ api, t, language }: RemoteSectionProps) {
+export function RemoteSection({ api, t, language, cockpit }: RemoteSectionProps) {
   useLanguage(language)
+  const cockpitOn = useCockpitVisible(cockpit)
+  const cockpitDescriptionId = useId()
   const [status, setStatus] = useState<ProxyStatus>()
   const [accessToken, setAccessToken] = useState<string>()
   const [busyKind, setBusyKind] = useState<'start' | 'stop' | 'listen' | 'token' | 'check' | 'invite' | 'device' | 'tunnel' | undefined>()
@@ -870,6 +873,29 @@ export function RemoteSection({ api, t, language }: RemoteSectionProps) {
           )}
         </div>
       </section>
+
+      {cockpit !== undefined && (
+        <section className={css.card} data-shot="cockpit">
+          <header className={css.cardHead}>
+            <span className={css.cardIcon}><SectionIcon name="cockpit" /></span>
+            <div className={css.cardHeading}>
+              <h3 className={css.cardTitle}>{t('cockpit.visibility.label')}</h3>
+              <p className={css.cardDesc} id={cockpitDescriptionId}>{t('cockpit.visibility.description')}</p>
+            </div>
+          </header>
+          <div className={css.cardBody}>
+            <label className={css.cockpitToggle}>
+              <input
+                type="checkbox"
+                checked={cockpitOn}
+                aria-describedby={cockpitDescriptionId}
+                onChange={event => { cockpit.setVisible(event.target.checked) }}
+              />
+              <span>{t('cockpit.visibility.toggle')}</span>
+            </label>
+          </div>
+        </section>
+      )}
     </div>
   )
 }
