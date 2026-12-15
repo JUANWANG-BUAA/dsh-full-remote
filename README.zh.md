@@ -6,25 +6,38 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![GitHub Repo stars](https://img.shields.io/github/stars/JUANWANG-BUAA/dsh-full-remote?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/stargazers)
 [![GitHub last commit](https://img.shields.io/github/last-commit/JUANWANG-BUAA/dsh-full-remote?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/commits/main)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&logo=nodedotjs&logoColor=white)](./package.json)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&logo=nodedotjs&logoColor=white)](./package.json)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.2-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/pulls)
 
 **已收录进 [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)** · DeepSeek Harness 插件
 
-**当前版本：[v0.5.0](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.5.0)** · 通过 GitHub Releases 分发
+**当前版本：[v0.6.0](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.6.0)** · 适配 DeepSeek Harness `0.3.0-rc.2`（通过 GitHub Releases 分发）
 
 [English](./README.md) | **中文**
 
 `dsh-full-remote` 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的一个插件：它在 Harness Web 服务前放置一层带鉴权的反向代理，使 Web 界面可以通过公网隧道或局域网设备访问，同时保持设置、凭据、目录浏览等特权接口可用。
 
-## 0.5.0 新增
+## 使用前先看：官方能力与生态替代
 
-- 跨会话可选择式「**任务控制台**」：审批、问答、计划评审和会话导航；当前页面内保留草稿、断线禁提交、不自动重放写操作。
-- Brotli/gzip 协商、设备隔离的已编码静态缓存、自有上游连接池、按真实活动识别失效，以及后台暂停、同类慢请求不重叠的轮询。
-- 保持 DeepSeek Harness **0.2.1-rc.2** 兼容性，以及既有鉴权与仅限回环的代理管理边界。
+> [!NOTE]
+> DeepSeek Harness（`0.3.0+`）现在已经内置原生的远程与公网部署选项，社区里也有非常成熟的专用方案。**安装前建议先对比下方官方与社区方案；若你需要零第三方中继、MIT 开源、可审计的自托管反向代理网关，`dsh-full-remote` 仍会持续维护并紧跟官方 `0.3.0-rc.2` 适配。**
 
-### 实测收益与代价
+- **官方 DeepSeek Harness（`0.3.0+`）**：原生提供了 `--host` / `--trusted-host` 等公网部署参数、面向已认证 `owner` 的远程配置持久化、响应式布局、设备中心，以及实验性的 `im-bundle` / `liveshare` 等组件。如果官方内置方式已经满足你的使用场景，建议优先采用官方能力。
+- **成熟的社区方案**：
+  - [`ccch1mneyyy/dsh-Go`](https://github.com/ccch1mneyyy/dsh-Go) —— Go 实现的中继 / 远程服务端与移动端协同方案
+  - [`shaobeichen/dsh-pocket`](https://github.com/shaobeichen/dsh-pocket) —— 移动端优先的掌上客户端 / 伴侣方案
+  - [`WNLUO/dsh-mobile-plugin`](https://github.com/WNLUO/dsh-mobile-plugin) —— 面向手机交互体验优化的移动端插件
+- **`dsh-full-remote` 的定位与持续维护价值**：持续跟进官方 DSH（当前已适配 **`0.3.0-rc.2`**），专注于**无第三方中继、纯 MIT 协议、全部逻辑在本机可控、代码体量清晰可审计**的认证反向代理网关：
+  - 让 Harness 继续仅监听 `127.0.0.1`，在前端统一执行 192 位访问令牌、按设备哈希存储的 `HttpOnly`/`SameSite=Strict` 会话、来源 IP 追踪与即时吊销、可选首访人工审批、按 IP 登录/WS 限流锁定、CIDR 白名单、一次性二维码邀请、JSONL 审计日志，以及可选 Cloudflare 快速隧道。
+
+## 0.6.0 新增
+
+- **完整适配 DeepSeek Harness `0.3.0-rc.2`**：升级 Node `^24.22.3 || >=26.13.1`、React 19、Cordis `~4.2.0` 与 `engines.dsh` 兼容声明；切换至 `webserver/entry-url` 鉴权解析、控制面路由 `auth: 'required'` + owner 身份校验、`uiSession.sessionStatus`、`directory.browser` -> `directory.browser.web` 工厂路由，移除旧的 `isLoopback` 引导劫持（0.3.0 原生支持远程保存设置），并将默认 `maxRequestBytes` 提高到 `300 MiB`。
+- 延续 **0.5.0** 跨会话可选择式「**任务控制台**」：审批、问答、计划评审和会话导航；当前页面内保留草稿、断线禁提交、不自动重放写操作。
+- 延续 Brotli/gzip 协商、设备隔离的已编码静态缓存、自有上游连接池、按真实活动识别失效，以及后台暂停、同类慢请求不重叠的轮询。
+
+### 实测收益与代价（0.5.0 基准）
 
 对比**已经使用 gzip 的旧版**，15 个配对本机 HTTP 轮次；时间是请求累计耗时，**不是 LCP 或真实手机页面加载时间**。
 
@@ -41,8 +54,8 @@
 ## 60 秒快速开始
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 dsh --profile web
 ```
 
@@ -63,17 +76,14 @@ dsh --profile web
 
 ## 问题
 
-DeepSeek Harness 的 Web 服务只绑定回环地址，且仅当请求的 `Host`、`Origin` 头指向回环地址时才放行特权接口。经通用隧道访问时，这两个头携带的是公网域名，无法通过信任校验。页面可以加载，但以下接口返回 403：
-
-- `settings.*`
-- `credentials.*`
-- `host.listDirectory`
+默认启动时，DeepSeek Harness 的 Web 服务只绑定 `127.0.0.1`，且仅在请求头 `Host`、`Origin` 指向回环地址时才放行特权接口（除非显式使用 `--host` / `--trusted-host`）。如果直接把默认回环监听的实例挂在普通隧道后面且不改写头部，`settings.*`、`credentials.*`、`host.listDirectory` 等特权接口就会返回 403；而直接通过 `--host` / `--trusted-host` 暴露端口时，又缺少按设备吊销、首访人工审批、按 IP 防爆破锁定、CIDR 白名单、一次性二维码邀请与审计日志等网关能力。
 
 | 已有做法 | 结果 |
 |---|---|
-| 通用隧道（SSH 端口转发、Caddy、绑定 `0.0.0.0`） | 页面可加载；`settings.*` / `credentials.*` / `host.listDirectory` 返回 403 |
-| 仅限局域网的插件，无鉴权 | 局域网内可用，不适合公网暴露 |
-| 只有密码校验，不改写请求头 | 请求通过了鉴权，但特权接口仍然被拦截 |
+| 在默认回环 DSH 前挂通用隧道（SSH 端口转发、普通 Caddy） | 页面可加载；`settings.*` / `credentials.*` / `host.listDirectory` 返回 403 |
+| 官方 `--host` / `--trusted-host`（`0.3.0+`） | 使用官方原生鉴权即可正常工作；不含额外的按设备网关 / CIDR / 邀请 / 审计层 |
+| 局域网无强鉴权方案 | 仅适合可信内网，不适合公网暴露 |
+| 只在前端加密码、不处理回环请求头 | 请求通过了外部校验，但默认回环 DSH 仍会拦截特权接口 |
 
 ## 解决方案
 
@@ -150,35 +160,37 @@ flowchart LR
 
 ### 移动端
 
-- 通过隧道域名打开设置页时，改动正常持久化；**设置 → 模型** 能加载提供方目录（Harness `0.1.0-rc.8` 起依赖页面引导在官方 `create()` 之后仍钉住 `isLoopback`），其中包含 `DeepSeek-V4-Flash-Vision-Exp`
+- 通过隧道域名打开设置页时，改动可正常持久化（DeepSeek Harness `0.3.0+` 原生支持已认证 `owner` 远程保存配置）；**设置 → 模型** 可正常加载提供方目录
 - 「添加工作区」使用应用内目录浏览，不会在宿主机显示器上弹出系统对话框
 - 手机窄屏（≤720 CSS px）或远程主机名页面会显示可收起的「任务控制台」入口：手机展开为全宽底部面板，宽屏展开为右侧紧凑面板，配色和明暗主题跟随 Harness。
 - 「待我处理」按会话列出当前最高优先级的工具审批、问答和计划评审；可选择任意待办、返回列表或稍后处理，不再强制只看第一条。切换/收起时保留当前页面内的答案草稿；刷新、卸载或会话服务重建会清空草稿。
 - 「会话」展示官方列表中的运行状态、待查看的停止动态与会话入口，并标记本次页面最近打开的会话；未知状态不会标成已完成，列表首次加载也不会误报为空。
 - 连接断开时禁止提交；恢复连接或回到前台会请求刷新。通道连通不等于会话已同步，界面始终注明是最近已知状态。已发送操作保持锁定并显示确认中/结果不确定，不自动重发审批或消息；必要时刷新核对或进入原会话处理。
 - 自定义答案可换行，`Shift+Enter` 插入换行。控制台复用官方交互方法和会话导航，不替代聊天、不开放本机代理管理接口；尚不包含 PWA、后台推送、跨刷新草稿或分级授权。
-- 远程粘贴/拖入图片走同一条已认证的 `/api`（`deepseek-v4-flash-vision-exp` 等图像路由）。默认请求体上限 160 MiB，与 Harness `/api` 桥一致；点阵图响应不做 gzip
+- 远程粘贴/拖入图片走同一条已认证的 `/api`（`deepseek-v4-flash-vision-exp` 等图像路由）。默认请求体上限 300 MiB，与 Harness `0.3.0` `/api` 桥一致；点阵图响应不做 gzip
 - 想要手机友好的布局（会话区全宽、目录改抽屉、弹窗适配），建议搭配移动端布局插件使用，例如 [dsh-web-mobile](https://github.com/mexiaosqwq/dsh-web-mobile)
 
 实现范围、已验证的尺寸与复现命令见 [控制台验证说明](./docs/cockpit-validation.md)。
 
 ## 环境要求
 
-- Node.js `^22.19.0 || >=24`
-- DeepSeek Harness 的 **web** profile（**0.2**，即 npm dist-tag `next` 的 `0.2.1-rc.2`，与 DeepSeek Harness 桌面 App 0.2.1 同版）。插件依赖 `webServer`、Host Connection 服务，以及 0.2 的客户端服务（`uiSession`、`uiWorkspace`、`ui-approval`、`ui-user-questions`），不适用于 headless profile。不再支持 0.1.x：0.2 客户端移除了 `@deepseek-ai/dsh-client-runtime`，待处理交互改由 `uiSession` 注册表发布。0.2.1 新增了 Remote 访问快照（`dsh-api-remote-access`），它不会收紧本代理服务的浏览器身份，见[兼容性](./docs/compatibility.md#deepseek-harness-021)。
+- Node.js `^24.22.3 || >=26.13.1`
+- DeepSeek Harness 的 **web** profile（**0.3**，目标版本 `0.3.0-rc.2`，声明 `engines.dsh: >=0.3.0-alpha.1 <0.4.0`、Cordis `~4.2.0`、React 19）。插件依赖 `webServer`（控制面路由 `auth: 'required'`）、Host `connection`、`webserver/entry-url`，以及 0.3 客户端服务（`sessions`、`uiSession`、`uiSession.sessionStatus`、`uiWorkspace`、`ui-directory-picker-browse`、`ui-approval`、`ui-user-questions`、`ui-settings`），不适用于 headless profile，见[兼容性](./docs/compatibility.md#deepseek-harness-030)。
 
 ## 安装
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/SHA256SUMS
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/SHA256SUMS
 shasum -a 256 -c SHA256SUMS
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 dsh --profile web
 ```
 
-当前版本为 **v0.5.0**。npm 发布与 GitHub Release 相互独立，目前 registry
-版本落后；安装或升级本版本时请使用上面的 GitHub 附件。
+当前版本为 **v0.6.0**（适配 DeepSeek Harness `0.3.0-rc.2`）。npm 发布与
+GitHub Release 相互独立，registry 版本此前落后于仓库；安装或升级本版本时
+请优先使用上面的 GitHub Release 附件。若你仍在使用 Harness `0.2.1-rc.2`，
+可安装 [v0.5.0 Release](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.5.0)。
 
 1. 打开 `http://127.0.0.1:3080`。
 2. 打开 **设置 → 反向代理**（左侧导航最后一项）。
@@ -232,12 +244,11 @@ ngrok http 3081
 下载当前 GitHub Release，并把 tarball 添加到现有 web profile：
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 ```
 
-然后重启 `dsh web`。这会把 registry 或旧 tarball 安装的版本替换为
-**v0.5.0**。
+然后重启 `dsh web`。这会把 registry 或旧 tarball 安装的版本替换为 **v0.6.0**。
 
 ## 截图
 
@@ -296,7 +307,7 @@ dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
     requestTimeoutMs: 300000     # 完整请求超时（含 body）；覆盖远程视觉上传
     upstreamTimeoutMs: 15000     # TCP 连接 + POST body 结束后等首字节；SSE GET 不用这项
     commandTimeoutMs: 300000     # 主机命令（/compact 等）的首字节等待；覆盖 /api/commands/execute 与以 "/" 开头的 session.prompt
-    maxRequestBytes: 167772160   # 160 MiB，与 Harness /api 图像信封一致
+    maxRequestBytes: 314572800   # 300 MiB，与 Harness 0.3.0 /api 请求体上限一致
     sessionIdleSeconds: 0        # 0 = 关闭；否则按空闲秒数过期
     auditLog: true
     allowTokenRead: false        # 更安全的默认值；仅本机工具需要重读时开启
@@ -312,7 +323,7 @@ dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
 
 两点说明：
 
-- 安装插件会钉住应用内目录选择器，使手机可以添加工作区。默认禁用官方自适应选择器，并在组合里还没有官方 browse 行时于运行时创建它；只有明确需要宿主原生选择器、且不需要远程目录浏览时，才在启动前设置 `DSH_FULL_REMOTE_USE_NATIVE_PICKER=1`。
+- 安装插件会保持应用内目录浏览可用，使手机可以添加工作区。默认禁用官方自适应 `directory-picker` 行，并在树里缺失时由宿主运行期挂载 `directory-picker-browse`、通过 `webserver/index-inject` 注入 `__DSH_FULL_REMOTE_BROWSE_PICKER__`，再由客户端将 `directory.browser` 路由到 `web-app` 常驻的 `directory.browser.web`。只有明确需要宿主原生选择器、且不需要远程目录浏览时，才在启动前设置 `DSH_FULL_REMOTE_USE_NATIVE_PICKER=1`。
 - `backendHost` 必须是回环地址，通配地址或非回环地址在加载时会被拒绝。
 
 ## 安全模型
@@ -322,7 +333,7 @@ Host/Origin 改写恢复了特权接口，同时也使 Harness 对远程客户�
 - 192 位访问令牌，本地存储，文件权限 `0600`；
 - 按设备的 `HttpOnly`、`SameSite=Strict` 会话 Cookie，携带按设备秘密，存储时只保存其哈希；
 - 登录失败计入固定延时，并按 IP 返回 `429` 锁定；
-- 控制接口（`/dsh-reverse-proxy/*`）仅限回环地址访问，需要控制头，且永远不会被公网代理转发；
+- 控制接口（`/dsh-reverse-proxy/*`）仅限回环地址访问，以 `auth: 'required'` 注册并校验 `owner` 身份（`peer.principal.kind === 'owner'`）与控制头，永远不会被公网代理转发；
 - 剥离可伪造的转发头与逐跳头，代理自身的 Cookie 不会到达后端；
 - 可选 `trustForwardedFor`：开启后仅信任回环对端传来的转发头，用于 CIDR / 限流 / 审计，使本地隧道能识别真实客户端 IP。只有额外开启 `trustCloudflareConnectingIp` 才读取 Cloudflare 的 `CF-Connecting-IP`，否则取 `X-Forwarded-For` 最右值；回环或非法的转发值一律不信任。局域网直连请保持关闭。
 
@@ -336,11 +347,11 @@ Host/Origin 改写恢复了特权接口，同时也使 Harness 对远程客户�
 
 ## 局限
 
-- 控制操作（启动、停止、查看令牌、修改监听地址）仅可在本机 Harness 窗口执行，隧道地址下无效。
-- 远程页面上的设置持久化依赖临时的信任注入，待 Harness 提供正式的部署信任字段后可以移除。Harness `0.1.0-rc.8` 起的模块加载器会在 `create()` 时覆盖 `load`，本插件的页面引导必须在那之后继续包装，否则远程 **设置 → 模型** 会报 `settings are unavailable in this browser`。手机上的「在宿主机打开」作用于运行 Harness 的机器。
-- `allowTokenRead` 默认 `false`。显式开启时，`GET /token` 会通过回环 HTTP 提供，任何能发送控制头的本机进程均可读取；轮换令牌始终会返回新令牌。
+- 控制操作（启动、停止、查看令牌、修改监听地址）仅可在已登录的本机 owner Harness 窗口执行，隧道地址下无效。
+- DeepSeek Harness `0.3.0+` 已原生支持已认证 `owner` 在远程域名下保存设置，不再需要 `ModuleLoader` 或 `connection.isLoopback` 引导劫持（页面引导仅保留轻量级的 `crypto.randomUUID` 与 `AbortSignal.any` polyfill 以兼容非安全上下文局域网和旧版浏览器）。手机上的「在宿主机打开」作用于运行 Harness 的机器。
+- `allowTokenRead` 默认 `false`。显式开启时，`GET /token` 会通过回环 HTTP 提供，通过 `auth: 'required'` 校验且携带控制头的本机调用方可读取；轮换令牌始终会返回新令牌。
 - 默认情况下，运行在本机的隧道会让所有远程客户端在代理看来都是 `127.0.0.1`。因此 `allowedCidrs` 与按 IP 登录锁定只对“隧道整体”生效；如需按真实客户端 IP 生效，请在可信本地边缘后设置 `trustForwardedFor: true`。
-- 插件以自身的访问控制层替代 Harness 的远程信任校验，该层若存在缺陷，影响严重。若 Harness 未来提供官方远程访问能力，应重新评估本插件的定位。
+- 插件以自身的访问控制层替代 Harness 对远程客户端的 `Host`/`Origin` 校验，该层若存在缺陷，影响严重。官方 DeepSeek Harness `0.3.0+` 与成熟社区工具已覆盖许多常规远程场景——选择本插件前请先对比文首的[官方能力与生态替代](#使用前先看官方能力与生态替代)。
 - 一键快速隧道：URL 每次启动随机变化（旧邀请与登录失效）、官方定位是临时/测试用途，非 HTML 大流量内容受 Cloudflare 条款限制；首次使用需按需下载 cloudflared（18–52 MB，取决于平台），Windows ARM64 没有官方构建（可自行安装后填 `cloudflaredPath`）。日常稳定入口仍建议自备 frp / ngrok / 命名隧道。
 - 代理侧 Brotli/gzip 可帮助局域网与 SSH/frp；Cloudflare 快速隧道边缘可能已压缩，不能假设仍有相同字节收益，但命中的代理静态缓存仍可减少上游工作。对话 WebSocket 流、SSE 与插件自己的登录/等待/主页不走该 HTTP 压缩路径。完整约定：[HTTP 传输](./docs/http-gzip.zh.md)；实测收益与代价：[性能报告](./docs/performance-benchmark.zh.md)。
 
@@ -350,7 +361,7 @@ Host/Origin 改写恢复了特权接口，同时也使 Harness 对远程客户�
 
 ```sh
 pnpm pack
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-*.tgz
 ```
 
 git 安装会执行 `prepare` 构建，pnpm ≥ 10 需要放行：

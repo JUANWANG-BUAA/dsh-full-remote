@@ -102,12 +102,9 @@ async function main() {
     pluginSource = join(packDir, archives[0])
   }
 
-  // 2. Community-standard install: web-app first, then this plugin.
-  // `dsh plugin add` appends to `dsh.profile.bundles`. Our later patch layer
-  // conditionally disables the adaptive picker and enables the browse pair;
-  // adding web-app first keeps the target row present for that override.
-  await dsh(['plugin', '--profile', 'smoke', 'add', join(HARNESS_DIR, 'packages/bundle/web-app')])
-  await dsh(['plugin', '--profile', 'smoke', 'add', pluginSource])
+  // 2. Community-standard install: `--profile web` ships web-app out of the box,
+  // and `dsh plugin add` appends our plugin plus checks `engines.dsh`.
+  await dsh(['plugin', '--profile', 'web', 'add', pluginSource])
 
   // The production-safe default keeps standing token reads disabled. This
   // black-box flow needs a token to exercise the login/session path, so make
@@ -121,7 +118,7 @@ async function main() {
   ].join('\n'))
 
   // 3. Boot the real composition.
-  const server = spawn('pnpm', ['dsh', '--profile', 'smoke', '--port', PORT], {
+  const server = spawn('pnpm', ['dsh', '--profile', 'web', '--port', PORT, '--no-open'], {
     cwd: HARNESS_DIR,
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
@@ -135,8 +132,7 @@ async function main() {
   try {
     await waitForBoot(() => exited)
     if (exited !== null) {
-      console.error(`[smoke] server exited during boot (code ${exited}):\n${bootLog.join('').split('\n').slice(-20).join('\n')}`)
-      process.exit(1)
+      throw new Error(`server exited during boot (code ${exited})`)
     }
 
     // The boot banner can print before the listener is fully ready; give the
@@ -155,23 +151,59 @@ async function main() {
       return undefined
     }
 
+    phase = 'step3b-harness-auth'
+    // 3b. DSH 0.3.0 protects all `auth: 'required'` webServer routes. Verify an
+    // unauthenticated request to our control route is rejected with 401, then
+    // exchange the single-use `dsh web:` launch URL for a Harness session cookie.
+    const unauthStatus = await fetchWithGrace(`${BASE}/dsh-reverse-proxy/status`, { headers: CONTROL }, 'unauthenticated control route')
+    if (unauthStatus !== undefined) {
+      assert(unauthStatus.status === 401, 'unauthenticated control route returns 401', `status ${unauthStatus.status}`)
+      await unauthStatus.arrayBuffer().catch(() => {})
+    }
+
+    const ansiPattern = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
+    const launchPattern = new RegExp(`https?://(?:127\\.0\\.0\\.1|localhost):${PORT}/[^\\s'"]*token=[^\\s'"]+`)
+    let launchUrl
+    for (let attempt = 0; attempt < 60 && launchUrl === undefined; attempt++) {
+      launchUrl = bootLog.join('').replace(ansiPattern, '').match(launchPattern)?.[0]
+      if (launchUrl === undefined) await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (!assert(launchUrl !== undefined, 'harness launch token URL', 'not found in boot stdout')) return
+
+    const launchResponse = await fetch(launchUrl, { redirect: 'manual' })
+    const harnessSetCookies = typeof launchResponse.headers.getSetCookie === 'function'
+      ? launchResponse.headers.getSetCookie()
+      : (launchResponse.headers.get('set-cookie') ? [launchResponse.headers.get('set-cookie')] : [])
+    const harnessCookie = harnessSetCookies.map(entry => entry.split(';', 1)[0]).filter(Boolean).join('; ')
+    await launchResponse.arrayBuffer().catch(() => {})
+    if (!assert(harnessCookie.length > 0, 'harness launch session cookie', `status ${launchResponse.status}, set-cookie count ${harnessSetCookies.length}`)) return
+    const AUTH_CONTROL = { ...CONTROL, cookie: harnessCookie }
+
     phase = 'step4-status/listen/start'
-    // 4. Control surface: status, listen, start.
-    const status0 = await json(await fetchWithGrace(`${BASE}/dsh-reverse-proxy/status`, { headers: CONTROL }, 'status'), 'status')
+    // 4. Control surface: wait until control route leaves 404/5xx, then status, listen, start.
+    let statusResponse
+    for (let attempt = 0; attempt < 20; attempt++) {
+      statusResponse = await fetchWithGrace(`${BASE}/dsh-reverse-proxy/status`, { headers: AUTH_CONTROL }, 'status')
+      if (statusResponse === undefined) break
+      if (statusResponse.status !== 404 && statusResponse.status < 500) break
+      await statusResponse.arrayBuffer().catch(() => {})
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    const status0 = statusResponse === undefined ? undefined : await json(statusResponse, 'status')
     assert(status0?.running === false, 'status snapshot', JSON.stringify(status0))
     assert(status0?.trustForwardedFor === false, 'default trustForwardedFor', JSON.stringify(status0))
 
-    const audit0 = await json(await fetch(`${BASE}/dsh-reverse-proxy/audit`, { headers: CONTROL }), 'audit viewer')
+    const audit0 = await json(await fetch(`${BASE}/dsh-reverse-proxy/audit`, { headers: AUTH_CONTROL }), 'audit viewer')
     assert(audit0?.enabled === true && Array.isArray(audit0?.events), 'audit viewer', JSON.stringify(audit0))
 
     const listen = await json(await fetch(`${BASE}/dsh-reverse-proxy/listen`, {
-      method: 'POST', headers: { ...CONTROL, 'content-type': 'application/json' },
+      method: 'POST', headers: { ...AUTH_CONTROL, 'content-type': 'application/json' },
       body: JSON.stringify({ host: '127.0.0.1', port: 0 }),
     }), 'listen')
     assert(listen !== undefined, 'listen call', 'no JSON response')
 
     const started = await json(await fetch(`${BASE}/dsh-reverse-proxy/start`, {
-      method: 'POST', headers: CONTROL,
+      method: 'POST', headers: AUTH_CONTROL,
     }), 'start')
     assert(started?.running === true && started?.target !== undefined, 'proxy start', JSON.stringify(started))
     if (started?.running !== true) return
@@ -200,12 +232,14 @@ async function main() {
     // 7. Restart resets the buckets, then the real token logs in. The listen
     // override is port 0, so a restart can land on a NEW free port — always
     // re-read the target from the fresh start response.
-    await fetch(`${BASE}/dsh-reverse-proxy/stop`, { method: 'POST', headers: CONTROL })
-    const restarted = await json(await fetch(`${BASE}/dsh-reverse-proxy/start`, { method: 'POST', headers: CONTROL }), 'restart')
+    await fetch(`${BASE}/dsh-reverse-proxy/stop`, { method: 'POST', headers: AUTH_CONTROL })
+    const restarted = await json(await fetch(`${BASE}/dsh-reverse-proxy/start`, { method: 'POST', headers: AUTH_CONTROL }), 'restart')
     assert(restarted?.running === true, 'proxy restart', JSON.stringify(restarted))
+    if (restarted?.running !== true) return
     const restartedProxy = `http://127.0.0.1:${new URL(restarted.target).port}`
-    const token = await json(await fetch(`${BASE}/dsh-reverse-proxy/token`, { headers: CONTROL }), 'token')
+    const token = await json(await fetch(`${BASE}/dsh-reverse-proxy/token`, { headers: AUTH_CONTROL }), 'token')
     assert(typeof token?.accessToken === 'string' && token.accessToken.length >= 24, 'token reveal', JSON.stringify(token))
+    if (typeof token?.accessToken !== 'string') return
     const login = await fetch(`${restartedProxy}/_dsh_reverse_proxy/login`, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ token: token.accessToken }).toString(),
@@ -216,12 +250,13 @@ async function main() {
     const cookie = setCookie.split(';', 1)[0]
 
     phase = 'step8-polyfill-index'
-    // 8. Authenticated index carries the remote-context polyfill + viewport.
+    // 8. Authenticated index carries the remote-context polyfill, viewport, and browse-picker flag.
     const index = await fetch(restartedProxy, { headers: { cookie } })
     const html = await index.text()
     assert(index.status === 200, 'authenticated index', `status ${index.status}`)
     assert(html.includes('data-plugin="dsh-reverse-proxy"'), 'randomUUID polyfill', 'marker missing from index')
     assert(html.includes('viewport-fit=cover'), 'viewport injection', 'viewport-fit missing from index')
+    assert(html.includes('__DSH_FULL_REMOTE_BROWSE_PICKER__'), 'browse picker global', '__DSH_FULL_REMOTE_BROWSE_PICKER__ missing from index')
 
     phase = 'step8-privileged-api-fence'
     // 8b. Exercise the real privileged RPC routes through the proxy. A
@@ -252,12 +287,12 @@ async function main() {
     phase = 'step9-stop'
     // 9. Per-device sessions: the login created one device; kicking it must
     // revoke the cookie immediately.
-    const listed = await json(await fetch(`${BASE}/dsh-reverse-proxy/sessions`, { headers: CONTROL }), 'sessions list')
+    const listed = await json(await fetch(`${BASE}/dsh-reverse-proxy/sessions`, { headers: AUTH_CONTROL }), 'sessions list')
     assert(Array.isArray(listed?.sessions) && listed.sessions.length >= 1, 'device session listed', JSON.stringify(listed))
     if (listed === undefined) return
     const deviceId = listed.sessions[0].id
     const revoked = await json(await fetch(`${BASE}/dsh-reverse-proxy/sessions/revoke`, {
-      method: 'POST', headers: { ...CONTROL, 'content-type': 'application/json' },
+      method: 'POST', headers: { ...AUTH_CONTROL, 'content-type': 'application/json' },
       body: JSON.stringify({ id: deviceId }),
     }), 'session revoke')
     assert(revoked?.ok === true, 'session revoke ok', JSON.stringify(revoked))
@@ -265,17 +300,11 @@ async function main() {
     assert(kicked.status === 303, 'revoked device redirected to login', `status ${kicked.status}`)
 
     // 10. Clean stop.
-    const stopped = await json(await fetch(`${BASE}/dsh-reverse-proxy/stop`, { method: 'POST', headers: CONTROL }), 'stop')
+    const stopped = await json(await fetch(`${BASE}/dsh-reverse-proxy/stop`, { method: 'POST', headers: AUTH_CONTROL }), 'stop')
     assert(stopped?.running === false, 'proxy stop', JSON.stringify(stopped))
   } finally {
     kill()
   }
-
-  if (failures.length > 0) {
-    console.error(`[smoke] ${failures.length} failure(s).`)
-    process.exit(1)
-  }
-  console.log('[smoke] PASS: control surface, login gate, rate limit, polyfill, device sessions all verified.')
 }
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-smoke-'))
@@ -283,12 +312,20 @@ const home = await mkdtemp(join(tmpdir(), 'dsh-smoke-'))
 // may carry a DSH_HOME pointing at a real installation, and this script must
 // never touch it.
 process.env.DSH_HOME = home
+let exitCode = 0
 try {
   await main()
+  if (failures.length > 0) {
+    console.error(`[smoke] ${failures.length} failure(s).`)
+    exitCode = 1
+  } else {
+    console.log('[smoke] PASS: control surface, login gate, rate limit, polyfill, device sessions all verified.')
+  }
 } catch (error) {
   console.error(`[smoke] ERROR [${phase}] ${error instanceof Error ? error.message : String(error)} cause=${error instanceof Error ? String(error.cause) : ''}`)
   console.error(`[smoke] server exited: ${exited}, boot log:\n${bootLog.join('')}`)
-  process.exit(1)
+  exitCode = 1
 } finally {
   await rm(home, { recursive: true, force: true }).catch(() => {})
 }
+if (exitCode !== 0) process.exit(exitCode)

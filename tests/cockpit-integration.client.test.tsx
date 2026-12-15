@@ -1,6 +1,6 @@
 import * as Cordis from '@deepseek-ai/cordis'
 import { Context } from '@deepseek-ai/cordis'
-import * as Slots from '@deepseek-ai/dsh-client-ui-slots'
+import type * as SlotsType from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SlotRegistry as SlotRegistryType } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -12,34 +12,43 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as plugin from '../src/client/index.ts'
 import type { InteractionOverlayInjected } from '../src/client/InteractionOverlay.tsx'
 import type { ConnectionSourceState } from '../src/client/cockpit-connection.ts'
+import { BROWSE_PICKER_GLOBAL } from '../src/directory-picker.ts'
 
-// The published renderer/client is a ModuleLoader browser bundle, not Node ESM.
-// Execute its actual factory with the same shared Cordis/React/SlotCore modules;
+// The published slots/client and renderer/client are ModuleLoader browser bundles, not Node ESM.
+// Execute their actual factories with the same shared Cordis/React/SlotCore modules;
 // registration, declaration injection and fiber teardown remain real upstream code.
-function loadRegistry(): typeof SlotRegistryType {
+function loadModuleBundle<T>(specifier: string, dependencies: Record<string, unknown>): T {
   const require = createRequire(import.meta.url)
-  const source = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-renderer/client'), 'utf8')
-  const dependencies: Record<string, unknown> = {
-    '@deepseek-ai/cordis': Cordis, '@deepseek-ai/dsh-client-ui-slots': Slots,
-    'react': React, 'react-dom': ReactDom, 'react-dom/client': ReactDomClient, 'react/jsx-runtime': JsxRuntime,
-  }
-  let result: { SlotRegistry: typeof SlotRegistryType } | undefined
+  const source = readFileSync(require.resolve(specifier), 'utf8')
+  let result: T | undefined
   const loaderWindow = { __ModuleLoader__: {
-    load: ({ factory }: { factory: (require: (name: string) => unknown) => { SlotRegistry: typeof SlotRegistryType } }) => {
+    load: ({ factory }: { factory: (require: (name: string) => unknown) => T }) => {
       result = factory(name => {
-        if (!(name in dependencies)) throw new Error('Unexpected renderer dependency: ' + name)
+        if (!(name in dependencies)) throw new Error(`Unexpected bundle dependency for ${specifier}: ${name}`)
         return dependencies[name]
       })
     },
   } }
   new Function('window', source)(loaderWindow)
-  if (result === undefined) throw new Error('Renderer bundle did not register its factory')
-  return result.SlotRegistry
+  if (result === undefined) throw new Error(`Bundle ${specifier} did not register its factory`)
+  return result
+}
+
+function loadRegistry(): typeof SlotRegistryType {
+  const slots = loadModuleBundle<typeof SlotsType>('@deepseek-ai/dsh-client-ui-slots/client', {})
+  const { SlotRegistry } = loadModuleBundle<{ SlotRegistry: typeof SlotRegistryType }>('@deepseek-ai/dsh-client-ui-renderer/client', {
+    '@deepseek-ai/cordis': Cordis,
+    '@deepseek-ai/dsh-client-ui-slots': slots,
+    '@deepseek-ai/dsh-client-ui-slots/client': slots,
+    'react': React, 'react-dom': ReactDom, 'react-dom/client': ReactDomClient, 'react/jsx-runtime': JsxRuntime,
+  })
+  return SlotRegistry
 }
 
 const SlotRegistry = loadRegistry()
 const roots: Context[] = []
 afterEach(async () => {
+  delete (globalThis as Record<string, unknown>)[BROWSE_PICKER_GLOBAL]
   for (const ctx of roots.splice(0)) await ctx.fiber.dispose()
   localStorage.clear()
 })
@@ -62,10 +71,10 @@ function observable<T>(initial: T) {
 
 function domainFixtures() {
   const list = observable({ ids: ['s1'], byId: { s1: { id: 's1', displayTitle: 'Real slot session', running: true } }, phase: 'ready' as const })
-  const status = observable(new Map([['s1', { running: true, pendingInteraction: undefined, completionUnread: false }]]))
+  const status = observable(new Map([['s1', { running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false }]]))
   const state = observable<ConnectionSourceState>('connected')
   const sessions = { list, refresh: vi.fn().mockResolvedValue(undefined) }
-  const uiSession = { sessionStatus: status }
+  const uiSession = {}
   const connection = { state, reconnect: vi.fn() }
   const uiWorkspace = { openSession: vi.fn() }
   return { list, status, state, sessions, uiSession, connection, uiWorkspace }
@@ -79,6 +88,9 @@ async function setup() {
     scope.slots.register({ name: 'root', children: {
       'shell.overlay': { kind: 'list', scope: 'root' },
       'settings.section': { kind: 'list', scope: 'root' },
+      'conversation.hero.workspace.directoryFlow': { kind: 'single', scope: 'root' },
+      'sidebar.workspaces.directoryFlow': { kind: 'single', scope: 'root' },
+      'workspace.picker.directoryFlow': { kind: 'single', scope: 'root' },
     } }, (_props: { renderSlot: unknown }) => null)
   } })
   const slots = ctx.get('slots', false) as SlotRegistryType
@@ -93,16 +105,18 @@ function injected(slots: SlotRegistryType): InteractionOverlayInjected {
 }
 
 describe('real Cordis cockpit registration', () => {
-  it('waits for actual connection and workspace dependencies, injects their live faces, and cleans sources on unload', async () => {
+  it('waits for actual connection, sessionStatus and workspace dependencies, injects their live faces, and cleans sources on unload', async () => {
     const { ctx, slots } = await setup()
     const domain = domainFixtures()
     await ctx.plugin({ apply: (scope: Context) => {
       scope.provide('sessions', domain.sessions)
       scope.provide('uiSession', domain.uiSession)
+      scope.provide('uiSession.sessionStatus', domain.status)
     } })
     const fiber = await ctx.plugin(plugin)
     expect(slots.entries('settings.section').map(entry => entry.options.id)).toContain('reverse-proxy')
     expect(slots.entries('shell.overlay')).toHaveLength(0)
+    expect(slots.snapshot('factory:directory.browser')).toHaveLength(0)
     expect(domain.list.listeners.size).toBe(0)
     await ctx.plugin({ apply: (scope: Context) => { scope.provide('connection', domain.connection) } })
     expect(slots.entries('shell.overlay')).toHaveLength(0)
@@ -141,6 +155,7 @@ describe('real Cordis cockpit registration', () => {
     await ctx.plugin({ apply: (scope: Context) => {
       scope.provide('sessions', domain.sessions)
       scope.provide('uiSession', domain.uiSession)
+      scope.provide('uiSession.sessionStatus', domain.status)
       scope.provide('connection', domain.connection)
     } })
     const workspace = await ctx.plugin({ apply: (scope: Context) => { scope.provide('uiWorkspace', domain.uiWorkspace) } })
@@ -160,5 +175,25 @@ describe('real Cordis cockpit registration', () => {
     next.openSession('s1')
     expect(nextWorkspace.openSession).toHaveBeenCalledWith('s1')
     expect(domain.uiWorkspace.openSession).not.toHaveBeenCalled()
+  })
+
+  it('registers directory.browser and workspace directoryFlow occupants iff BROWSE_PICKER_GLOBAL is set', async () => {
+    ;(globalThis as Record<string, unknown>)[BROWSE_PICKER_GLOBAL] = 1
+    const { ctx, slots } = await setup()
+    const domain = domainFixtures()
+    await ctx.plugin({ apply: (scope: Context) => {
+      scope.provide('sessions', domain.sessions)
+      scope.provide('uiSession', domain.uiSession)
+    } })
+    const fiber = await ctx.plugin(plugin)
+    expect(slots.snapshot('factory:directory.browser')).toHaveLength(1)
+    expect(slots.entries('conversation.hero.workspace.directoryFlow')).toHaveLength(1)
+    expect(slots.entries('sidebar.workspaces.directoryFlow')).toHaveLength(1)
+    expect(slots.entries('workspace.picker.directoryFlow')).toHaveLength(1)
+    await fiber.dispose()
+    expect(slots.snapshot('factory:directory.browser')).toHaveLength(0)
+    expect(slots.entries('conversation.hero.workspace.directoryFlow')).toHaveLength(0)
+    expect(slots.entries('sidebar.workspaces.directoryFlow')).toHaveLength(0)
+    expect(slots.entries('workspace.picker.directoryFlow')).toHaveLength(0)
   })
 })

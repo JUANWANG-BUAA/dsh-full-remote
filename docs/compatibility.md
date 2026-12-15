@@ -1,16 +1,60 @@
 # Compatibility and composition
 
 `dsh-full-remote` is a bundle, not a replacement web application. It expects
-the Harness `webServer` and Host `connection` services plus the 0.2 client
+the Harness `webServer` and Host `connection` services plus the 0.3 client
 packages it declares in `dsh.client.inject` (`dsh-api-session-controller`,
-`dsh-client-ui-session`, `dsh-client-ui-workspace`, `dsh-client-ui-approval`,
-`dsh-client-ui-user-questions`, `dsh-client-ui-settings`). Its only peer
-dependency is `@deepseek-ai/cordis ~4.0.5` — the official 0.2 convention for
-client plugins. It is verified against DeepSeek Harness **0.2.1-rc.2** (npm
-`next`, the version shipped by DeepSeek Harness Desktop 0.2.1); 0.1.x is no
-longer supported (0.2 removed `@deepseek-ai/dsh-client-runtime` and moved
-pending interactions into the `uiSession` registry). It is not intended for a
-headless profile.
+`dsh-client-ui-session`, `dsh-client-ui-session-status`,
+`dsh-client-ui-workspace`, `dsh-client-ui-approval`,
+`dsh-client-ui-user-questions`, `dsh-client-ui-directory-picker-browse`,
+`dsh-client-ui-settings`). Its peer dependency is `@deepseek-ai/cordis ~4.2.0`
+and it declares `engines.node: "^24.22.3 || >=26.13.1"` and
+`engines.dsh: ">=0.3.0-alpha.1 <0.4.0"`. It is verified against DeepSeek
+Harness **0.3.0-rc.2** (`dsh-v0.3.0-rc.2`, commit
+`3c8592f5417a5cb74e52832ac656260f3a3b58ee`, React 19.3.1, Schemastery
+`~3.20.0`). Earlier 0.1.x / 0.2.x releases live on prior versions. It is not
+intended for a headless profile.
+
+## DeepSeek Harness 0.3.0
+
+1. **Node 24, Cordis 4.2, and React 19.** Upstream raised the minimum Node
+   baseline to `^24.22.3 || >=26.13.1` and moved client bundles to Cordis
+   `4.2.0`, Schemastery `~3.20.0`, and React `19.3.1`.
+2. **Install-time `engines.dsh` compatibility gate.** `dsh plugin add`
+   validates `engines.dsh` and `@deepseek-ai/dsh-*` peer ranges against the
+   installed runtime (`>=0.3.0-alpha.1 <0.4.0`).
+3. **Launch URL auth via `webserver/entry-url`.** `connection.authenticatedUrl()`
+   was removed in `0.3.0`; `@deepseek-ai/dsh-host-authentication-token` now
+   publishes the local launch URL through the `webserver/entry-url` Cordis
+   event. The host queries `webserver/entry-url` first (falling back to
+   legacy `connection.authenticatedUrl()` if present), and defers
+   `autoRestore` until `loader.await()` settles so token listeners are ready.
+4. **Control route auth (`auth: 'required'`) and owner guard.** `webServer.register`
+   defaults to `auth: 'required'` in `0.3.0`. Every `/dsh-reverse-proxy/*`
+   management route registers with `auth: 'required'` and additionally requires
+   `peer.principal.kind === 'owner'` (returning HTTP 403 for non-owner
+   principals whenever `peer` is supplied) alongside loopback and origin
+   checks.
+5. **Split `uiSession.sessionStatus` service.** Live session/pending-wait
+   snapshots moved out of `uiSession` into
+   `@deepseek-ai/dsh-client-ui-session-status` (`ctx.inject(['sessions',
+   'uiSession', 'uiSession.sessionStatus', 'connection', 'uiWorkspace'], ...)`).
+6. **`directory.browser` Factory routing (`BROWSE_PICKER_GLOBAL`).** In
+   `0.3.0`, `web-app` keeps `@deepseek-ai/dsh-client-ui-directory-picker-browse`
+   resident and exposes the `directory.browser.web` Factory. When
+   `directory-picker` is disabled by `cordis.patch.yml`, the host pins only
+   `@deepseek-ai/dsh-host-directory-picker-browse` (`directory-picker-browse`)
+   if absent from `loader.entries()`, emits `{ kind: 'global', name:
+   '__DSH_FULL_REMOTE_BROWSE_PICKER__', value: 1 }` on `webserver/index-inject`,
+   and the client registers the unified `directory.browser` Factory forwarding
+   to `directory.browser.web` plus the three workspace `directoryFlow` slots.
+7. **Removed `__ModuleLoader__` / `connection.isLoopback` hijack.** Harness
+   `0.3.0` natively persists settings for authenticated `owner` peers without
+   requiring a loopback hostname in the browser, so `page-bootstrap` only
+   injects ES5-safe `crypto.randomUUID` and `AbortSignal.any` polyfills for
+   non-secure LAN or older mobile WebViews.
+8. **300 MiB bridge ceiling.** Upstream `/api` raised its body cap to
+   `300 MiB` (`314572800` bytes); the proxy's default `maxRequestBytes` now
+   matches `300 MiB` (configurable up to `512 MiB`).
 
 ## 0.5.0 scope
 
@@ -62,9 +106,11 @@ Install the normal Harness web bundle first, then this plugin. The shipped
 
 - inserts the `reverse-proxy` host row;
 - conditionally disables the adaptive `directory-picker` row;
-- pins Harness's in-app directory browser at runtime when the official
-  `directory-picker-browse` / `ui-directory-picker-browse` rows are not
-  already present, so remote “Add workspace” does not open a desktop dialog.
+- pins Harness's host `directory-picker-browse` service at runtime when absent
+  from `loader.entries()`, and emits `__DSH_FULL_REMOTE_BROWSE_PICKER__` via
+  `webserver/index-inject` so the client routes `directory.browser` to
+  `web-app`'s resident `directory.browser.web` Factory without opening a
+  desktop dialog.
 
 The default is remote-safe browse mode. Set
 `DSH_FULL_REMOTE_USE_NATIVE_PICKER=1` before boot to skip that pin and keep
@@ -74,8 +120,8 @@ combine that opt-out with a remote directory-browsing requirement.
 If another plugin also inserts `reverse-proxy`, inspect the final profile
 composition. Do not add a second row with that id. Bundles that already
 insert `directory-picker-browse` (for example `deepseek-harness-auth`) can
-be installed together with this plugin; this layer will not insert those
-ids again. The runtime pin looks at `loader.entries()` across nested
+be installed together with this plugin; this layer will not insert that
+id again. The runtime pin looks at `loader.entries()` across nested
 Include trees, not only the loader root store.
 
 ## Known composition constraints
@@ -83,12 +129,12 @@ Include trees, not only the loader root store.
 | Component | Interaction | Safe approach |
 |---|---|---|
 | `dsh-web-mobile` or another mobile layout | CSS/layout ownership may overlap; the remote interaction overlay is independent | Install both, keep one owner for global layout, and verify the directory drawer and settings section |
-| Native/adaptive `directory-picker` | Disabled by default; opt-out is explicit | Keep the in-app browse pair enabled for remote use |
-| `deepseek-harness-auth` (or another bundle that inserts `directory-picker-browse`) | Both need the in-app picker; a second insert of the same row id fails boot | This plugin does not insert those ids; it pins browse at runtime only when they are absent from the whole loader tree |
+| Native/adaptive `directory-picker` | Disabled by default; opt-out is explicit | Keep the in-app browse factory routing enabled for remote use |
+| `deepseek-harness-auth` (or another bundle that inserts `directory-picker-browse`) | Both need the in-app picker; a second insert of the same row id fails boot | This plugin does not insert that id statically; it pins `directory-picker-browse` at runtime only when absent from the whole loader tree |
 | Another reverse proxy/auth gateway | A second gateway can rewrite `Host`/`Origin` or cookies twice | Put this plugin directly in front of Harness Web, or disable the duplicate rewrite/auth layer |
 | TLS terminator / tunnel | Forwarded headers are trusted only when explicitly configured | Set `trustForwardedFor` only behind a loopback edge that strips/rebuilds those headers; set `trustCloudflareConnectingIp` only for a real Cloudflare edge |
 | Cloudflare (or other) edge compression | The edge may already gzip/brotli HTML/JS/CSS/JSON | Proxy-side Brotli/gzip can help LAN/SSH/frp; do not expect a second large byte saving at a compressing edge. Proxy cache hits still avoid upstream work. See [HTTP transport](./http-gzip.md) and [benchmark](./performance-benchmark.md) |
-| Plugin that changes Harness trust/bootstrap globals | The browser bootstrap is a compatibility seam | Test `settings.describe`, `credentials.describe`, directory browsing, SSE, and WebSocket after installing both |
+| Plugin that changes Harness `directory.browser` or bootstrap globals | The browser `directory.browser` Factory and polyfill injection are compatibility seams | Test `settings.describe`, `credentials.describe`, directory browsing, SSE, and WebSocket after installing both |
 
 ## Runtime acceptance checks
 
@@ -103,19 +149,20 @@ After composing plugins, verify all of the following through the proxy:
    must still arrive);
 5. revoking the device closes its active streams;
 6. the host UI still opens its own directory picker when accessed locally;
-7. on a non-loopback hostname, Settings → Models shows the provider catalog
-   rather than `settings are unavailable in this browser` (0.2 resolves the
-   form persistence mode as `ctx.remote.$host.isLoopback ? 'host' : 'memory'`
-   during `ui-settings` apply; the index-tap pin of `connection.isLoopback` is
-   what keeps it `host` behind this proxy);
+7. on a non-loopback hostname, Settings → Models persists edits rather than
+   showing `settings are unavailable in this browser` (in 0.3.0+, authenticated
+   `owner` peers persist settings natively without needing a loopback
+   `connection.isLoopback` hijack);
 8. on a non-loopback hostname, Settings → Models lists
    `DeepSeek-V4-Flash-Vision-Exp`, and a paste/drop of a JPEG/PNG/WebP/GIF
    under the Harness image limits is not 413'd by this proxy.
 
-Harness 0.2 (since 0.1.2) protects the Web index and `/api` with a browser-session cookie.
-When the Host Connection service exposes `authenticatedUrl()`, this plugin
-performs the local process-token exchange at proxy start and keeps that cookie
-internal; the remote device cookie is never forwarded upstream.
+Harness protects the Web index and `/api` with a browser-session cookie. At
+proxy start (after `loader.await()` finishes for `autoRestore`), this plugin
+resolves the local launch URL via `webserver/entry-url` (or legacy
+`connection.authenticatedUrl()` when present), exchanges the process token once,
+and keeps the resulting Harness cookie internal; the remote device cookie is
+never forwarded upstream.
 
 Harness Desktop may start its embedded backend with `--skip-auth` and
 `DSH_SKIP_AUTH=1`. In that explicit mode the launch URL returns the index with
@@ -134,8 +181,8 @@ forwards the Web `/api` the composer already uses:
 | DeepSeek API | 48 MiB request body; 32 MiB per inline image | Enforced by `api.deepseek.com`, not this proxy |
 | DeepSeek adapter | 20 MiB accumulated image bytes per model request | `maxRequestImageBytes` on `llm-deepseek` |
 | Harness attachments | 3.5 MiB per image; 100 MiB aggregate per message | Composer pre-check; oversize is an attachment error, not a proxy 413 |
-| Harness `/api` bridge | 160 MiB buffered JSON | 100 MiB images after base64 + envelope |
-| This proxy | `maxRequestBytes` default **160 MiB** | Must not be tighter than the bridge or remote paste 413s |
+| Harness `/api` bridge | 300 MiB buffered JSON (`0.3.0+`) | Buffered `/api` request ceiling in Harness 0.3.0 |
+| This proxy | `maxRequestBytes` default **300 MiB** | Must not be tighter than the bridge or remote paste 413s |
 
 `upstreamTimeoutMs` is a TCP-connect timeout to loopback, and for POST (vision
 `session.prompt`) also the wait for the first upstream byte after the client

@@ -12,21 +12,23 @@
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { UiSession } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { UiSessionService } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { UiSessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
-// Type-only: pulls the `ctx.slots` service merge (ui-renderer owns SlotRegistry in 0.2)
+// Type-only: pulls the `ctx.slots` service merge (ui-renderer owns SlotRegistry in 0.2+)
 // and the `settings.section` slot types.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteSection } from './RemoteSection.tsx'
 import { InteractionOverlay } from './InteractionOverlay.tsx'
+import { registerBrowseDirectoryFlow } from './directory-flow.tsx'
 import { createPendingSource } from './pending-source.ts'
 import { createCockpitConnection, type ConnectionSourceHandle } from './cockpit-connection.ts'
 import { bindTranslate } from './i18n.ts'
 import type { AuditResult, InviteResult, ProxyApi, ProxyStatus, SelfCheckResult, SessionInfo } from './types.ts'
 import { CONTROL_HEADER, CONTROL_HEADER_VALUE, CONTROL_PREFIX } from '../control.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'settings.section': {
       kind: 'list'
@@ -107,12 +109,7 @@ function createApi(): ProxyApi {
     approveSession: id => post<{ ok: boolean }>('/sessions/approve', { id }),
     revokeSession: id => post<{ ok: boolean }>('/sessions/revoke', { id }),
     renameSession: (id, label) => post<{ ok: boolean }>('/sessions/rename', { id, label }),
-    selfCheck: async () => {
-      const result = await post<SelfCheckResult>('/self-check')
-      const trusted = (globalThis as { __DSH_FULL_REMOTE_TRUSTED__?: number }).__DSH_FULL_REMOTE_TRUSTED__ === 1
-      const failed = (globalThis as { __DSH_FULL_REMOTE_BOOTSTRAP_FAILED__?: number }).__DSH_FULL_REMOTE_BOOTSTRAP_FAILED__ === 1
-      return { ...result, trustBootstrap: trusted, bootstrapFailed: failed }
-    },
+    selfCheck: () => post<SelfCheckResult>('/self-check'),
     invite: (publicBase) => post<InviteResult>('/invite', publicBase === undefined ? {} : { publicBase }),
     audit: (limit, event) => request<AuditResult>(withQuery('/audit', { limit, event })),
     startTunnel: () => post('/tunnel/start'),
@@ -122,15 +119,10 @@ function createApi(): ProxyApi {
 }
 
 export function apply(ctx: Context): void {
-  // Remote settings persistence is decided inside `ui-settings` apply as
-  // `ctx.remote.$host.isLoopback ? 'host' : 'memory'`, and `$host.isLoopback`
-  // copies `connection.isLoopback` when Host facts are minted. The index tap in
-  // `page-bootstrap.ts` pins that flag before official plugins apply; Harness
-  // 0.2 removed the client `settingsScope` service, so there is no later
-  // binder to wrap here.
   const api = createApi()
   const { t, language, dispose } = bindTranslate(ctx)
   if (dispose !== undefined) ctx.effect(() => dispose)
+  registerBrowseDirectoryFlow(ctx)
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: 'reverse-proxy',
@@ -138,11 +130,12 @@ export function apply(ctx: Context): void {
     label: () => t('action.label'),
     inject: () => ({ api, t, language }),
   }, RemoteSection))
-  ctx.inject(['sessions', 'uiSession', 'connection', 'uiWorkspace'], (scope: Context) => {
+  ctx.inject(['sessions', 'uiSession', 'uiSession.sessionStatus', 'connection', 'uiWorkspace'], (scope: Context) => {
     const sessions = scope.get('sessions') as ISessions | undefined
-    const uiSession = scope.get('uiSession') as UiSession | undefined
-    if (sessions === undefined || uiSession === undefined) return
-    const source = createPendingSource(sessions, uiSession)
+    const sessionStatus = (scope.get('uiSession.sessionStatus') as UiSessionStatus | undefined)
+      ?? (scope.get('uiSession') as UiSessionService | undefined)?.sessionStatus
+    if (sessions === undefined || sessionStatus === undefined) return
+    const source = createPendingSource(sessions, sessionStatus)
     // Structural public face keeps this bundle independent of connection internals.
     const handle = scope.get('connection') as ConnectionSourceHandle | undefined
     const workspace = scope.get('uiWorkspace') as UiWorkspace | undefined

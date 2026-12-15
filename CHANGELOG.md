@@ -3,6 +3,36 @@
 All notable changes to dsh-full-remote (formerly dsh-reverse-proxy) are
 documented in this file.
 
+## 0.6.0 (2026-12-15)
+
+### Changed
+
+- **Adapt to DeepSeek Harness `0.3.0-rc.2`** (`dsh-v0.3.0-rc.2`, commit
+  `3c8592f5417a5cb74e52832ac656260f3a3b58ee`):
+  - Bump runtime baseline to Node `^24.22.3 || >=26.13.1`, `@deepseek-ai/cordis`
+    `~4.2.0`, `@deepseek-ai/schemastery` `~3.20.0`, React `^19.3.1`, and add
+    `engines.dsh: ">=0.3.0-alpha.1 <0.4.0"`.
+  - Resolve upstream launch auth via the `webserver/entry-url` event (keeping
+    legacy `connection.authenticatedUrl()` fallback) and wait for
+    `loader.await()` before `autoRestore`.
+  - Register `/dsh-reverse-proxy/*` control routes with `auth: 'required'` and
+    an explicit `peer.principal.kind === 'owner'` guard; update smoke verification
+    to test unauthenticated `401` and exchange the `--profile web` launch token
+    URL for a Harness session cookie.
+  - Inject `@deepseek-ai/dsh-client-ui-session-status` (`uiSession.sessionStatus`)
+    and `@deepseek-ai/dsh-client-ui-directory-picker-browse`, and route
+    `directory.browser` -> `directory.browser.web` in the browser when
+    `BROWSE_PICKER_GLOBAL` is injected by the host.
+  - Remove the obsolete `__ModuleLoader__` / `connection.isLoopback` hijack now
+    that upstream 0.3.0 natively persists remote owner settings; keep only the
+    `crypto.randomUUID` and `AbortSignal.any` polyfills.
+  - Raise default `maxRequestBytes` from `160 MiB` to `300 MiB` (`314572800`)
+    to match upstream `/api`.
+- Update `README.md`, `README.zh.md`, and `docs/compatibility.md` to highlight
+  DeepSeek Harness `0.3.0+` native remote capabilities and mature community
+  alternatives (`dsh-Go`, `dsh-pocket`, `dsh-mobile-plugin`) alongside the
+  maintained self-hosted reverse-proxy focus of `dsh-full-remote`.
+
 ## 0.5.0 (2026-10-22)
 
 ### Transport performance

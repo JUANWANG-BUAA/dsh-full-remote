@@ -27,6 +27,7 @@ import {
   isLoopbackHost,
   publishHost,
   reachableHosts,
+  rewriteLoopbackAuthority,
   asError,
 } from './http-util.ts'
 import { createAuditLog, defaultAuditPath } from './audit.ts'
@@ -41,6 +42,7 @@ import { injectIndexEnhancements } from './index-enhancements.ts'
 import { createControlRoutes, type InviteResult } from './control-routes.ts'
 import type { RuntimeStatus } from './runtime-types.ts'
 import {
+  BROWSE_PICKER_GLOBAL,
   DIRECTORY_PICKER_NATIVE_OPT_OUT,
   startBrowsePin,
 } from './directory-picker.ts'
@@ -54,6 +56,18 @@ export type { RuntimeConfig }
 /** Runtime state once `load()` has regenerated the access token when missing. */
 type RuntimeState = PersistedState & { accessToken: string }
 
+interface WebEntryUrl {
+  label?: string
+  url?: string
+  open?: boolean
+}
+
+interface WebPeer {
+  principal?: {
+    kind?: string
+  }
+}
+
 /**
  * The subset of the Cordis context plus the `webServer` service this host
  * entry consumes. Declared structurally so the plugin typechecks without
@@ -66,23 +80,34 @@ interface RuntimeContext {
     debug(message: string): void
   }
   get?(name: string, strict?: boolean): unknown
+  emit?(thisArg: unknown, event: string, ...args: unknown[]): void
+  on?(event: string, listener: (...args: unknown[]) => void): () => void
   webServer: {
     readonly port: number
     register(route: {
       kind: 'exact' | 'prefix'
       path: string
-      handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+      auth?: 'anonymous' | 'required' | 'deny'
+      handler: (req: IncomingMessage, res: ServerResponse, peer?: WebPeer) => void | Promise<void>
     }): () => void
     tapIndex(transform: (html: string) => string): () => void
   }
   effect(effect: () => () => void | Promise<void>, label?: string): unknown
 }
 
-function connectionAuth(ctx: RuntimeContext): BackendBrowserAuth | undefined {
+function resolveUpstreamAuth(ctx: RuntimeContext, baseUrl: string): BackendBrowserAuth | undefined {
   const connection = ctx.get?.('connection', false) as Partial<BackendBrowserAuth> | undefined
-  return typeof connection?.authenticatedUrl === 'function'
-    ? connection as BackendBrowserAuth
-    : undefined
+  if (typeof connection?.authenticatedUrl === 'function') {
+    return connection as BackendBrowserAuth
+  }
+  if (typeof ctx.emit !== 'function') return undefined
+  const entries: WebEntryUrl[] = []
+  ctx.emit(ctx.webServer, 'webserver/entry-url', baseUrl, entries)
+  const chosen = entries.find(entry => entry.open === true && typeof entry.url === 'string')
+    ?? entries.find(entry => typeof entry.url === 'string')
+  if (chosen?.url === undefined) return undefined
+  const launchUrl = chosen.url
+  return { authenticatedUrl: () => launchUrl }
 }
 
 /** Injectable runtime dependencies; tests replace the tunnel factory. */
@@ -316,12 +341,13 @@ export function createRuntime(ctx: RuntimeContext, config: RuntimeConfig, deps: 
       warn(error)
       return failStart('tls-failed')
     }
+    const baseUrl = `http://${rewriteLoopbackAuthority(backendPort)}`
+    let upstreamCookie: string | undefined
     try {
-      // Harness 0.1.2 protects the Web index and /api with a separate browser
-      // session. Exchange its process launch token once on the loopback side;
-      // the public proxy session remains the user's authentication boundary.
-      const auth = connectionAuth(ctx)
-      const upstreamCookie = auth === undefined
+      // Harness 0.2.2+ moved launch-token URLs to host-authentication-token via
+      // `webserver/entry-url`, replacing `connection.authenticatedUrl()`.
+      const auth = resolveUpstreamAuth(ctx, baseUrl)
+      upstreamCookie = auth === undefined
         ? undefined
         : await bootstrapUpstreamCookie({
             backendHost: config.backendHost,
@@ -332,6 +358,11 @@ export function createRuntime(ctx: RuntimeContext, config: RuntimeConfig, deps: 
             // index directly (2xx) and no upstream browser cookie is minted.
             allowUnauthenticated: process.env.DSH_SKIP_AUTH === '1',
           })
+    } catch (error) {
+      warn(error)
+      return failStart('backend-auth-failed')
+    }
+    try {
       bound = await listenProxy({
         listenHost: host,
         listenPort: port,
@@ -376,7 +407,7 @@ export function createRuntime(ctx: RuntimeContext, config: RuntimeConfig, deps: 
       })
     } catch (error) {
       warn(error)
-      return failStart(connectionAuth(ctx) === undefined ? 'listen-failed' : 'backend-auth-failed')
+      return failStart('listen-failed')
     }
     lastFailure = undefined
     state!.enabled = true
@@ -622,22 +653,48 @@ export function apply(ctx: RuntimeContext, config: RuntimeConfig) {
   validateBackendHost(config.backendHost)
   const runtime = createRuntime(ctx, config)
   ctx.effect(() => {
+    let disposed = false
+    const nativeOptOut = process.env[DIRECTORY_PICKER_NATIVE_OPT_OUT] === '1'
     const unroute = ctx.webServer.register({
       kind: 'prefix',
       path: CONTROL_PREFIX,
-      handler: (req, res) => runtime.handle(req, res),
+      auth: 'required',
+      handler: (req, res, peer) => {
+        if (peer !== undefined && peer.principal?.kind !== 'owner') {
+          res.writeHead(403, { 'content-type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ error: 'forbidden' }))
+          return
+        }
+        return runtime.handle(req, res)
+      },
     })
     const untap = ctx.webServer.tapIndex(injectIndexEnhancements)
+    const uninject = !nativeOptOut && typeof ctx.on === 'function'
+      ? ctx.on('webserver/index-inject', (table: unknown) => {
+          if (Array.isArray(table)) {
+            table.push({ kind: 'global', name: BROWSE_PICKER_GLOBAL, value: 1 })
+          }
+        })
+      : undefined
     ctx.logger.info(`reverse-proxy: control surface mounted at ${CONTROL_PREFIX} (loopback only)`)
-    void runtime.restore()
+    const loader = ctx.get?.('loader') as { await?: () => Promise<void> } | undefined
+    if (typeof loader?.await === 'function') {
+      void loader.await().then(() => {
+        if (!disposed) void runtime.restore()
+      }, () => {})
+    } else {
+      void runtime.restore()
+    }
     const browsePin = startBrowsePin(
       ctx,
-      process.env[DIRECTORY_PICKER_NATIVE_OPT_OUT] === '1',
+      nativeOptOut,
       error => { ctx.logger.warn(asError(error)) },
     )
     return async () => {
+      disposed = true
       unroute()
       untap()
+      uninject?.()
       await browsePin.dispose()
       await runtime.dispose()
     }

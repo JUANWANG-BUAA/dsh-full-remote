@@ -69,7 +69,6 @@ const api: ProxyApi = {
     auditLog: true,
     allowTokenRead: true,
     trustForwardedFor: false,
-    trustBootstrap: true,
   }),
   invite: async () => ({
     inviteUrl: INVITE_URL,

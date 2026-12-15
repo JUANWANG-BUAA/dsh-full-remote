@@ -320,7 +320,7 @@ describe('transport defaults', () => {
   it('matches the Harness /api image envelope and a 5-minute request window', () => {
     const parsed = Config({})
     assert.equal(parsed.maxRequestBytes, DEFAULT_MAX_REQUEST_BYTES)
-    assert.equal(parsed.maxRequestBytes, 160 * 1024 * 1024)
+    assert.equal(parsed.maxRequestBytes, 300 * 1024 * 1024)
     assert.equal(parsed.requestTimeoutMs, DEFAULT_REQUEST_TIMEOUT_MS)
     assert.equal(parsed.requestTimeoutMs, 300_000)
     assert.equal(parsed.upstreamTimeoutMs, 15_000)

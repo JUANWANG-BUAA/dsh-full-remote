@@ -3,7 +3,7 @@
  *
  * Dependencies install straight from npm. A sibling checkout is optional and
  * is useful only for upstream integration smoke and source-level debugging;
- * CI typechecks against the published 0.2 client declarations.
+ * CI typechecks against the published 0.3 client declarations.
  *
  * Usage: pnpm run bootstrap
  */
@@ -13,10 +13,10 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HARNESS_REPO = 'https://github.com/deepseek-ai/deepseek-harness.git'
-// Verified against DeepSeek Harness 0.2.1-rc.2
-// (`packages/client/*` 0.2.1-rc.2, browser-session auth + queue ModuleLoader,
-// uiSession pending-interaction registry, Remote access snapshots).
-const HARNESS_COMMIT = '687f282e8625c6b8d11ff58211a90524be2e4317'
+// Verified against DeepSeek Harness 0.3.0-rc.2
+// (`packages/client/*` 0.3.0-rc.2, webserver/entry-url + auth: 'required',
+// ui-session-status, directory.browser.web Factory routing).
+const HARNESS_COMMIT = '3c8592f5417a5cb74e52832ac656260f3a3b58ee'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const sibling = join(dirname(root), 'deepseek-harness')

@@ -2,16 +2,15 @@
  * Proxy transport defaults aligned with DeepSeek Harness Web `/api`.
  *
  * The reverse proxy sits in front of the connection bridge, which buffers
- * each RPC body in memory. Harness sizes that cap for the default 100 MiB
+ * each RPC body in memory. Harness 0.3.0 sizes that cap for the default 200 MiB
  * aggregate image limit after base64 expansion plus envelope headroom
- * (`DEFAULT_MAX_REQUEST_BODY_BYTES` = 160 MiB in
+ * (`DEFAULT_MAX_REQUEST_BODY_BYTES` = 300 MiB in
  * `@deepseek-ai/dsh-client-connection`). A tighter plugin cap 413s remote
- * `session.prompt` bodies that carry DeepSeek-V4-Flash-Vision-Exp images
- * before Harness ever sees them.
+ * `session.prompt` bodies that carry images before Harness ever sees them.
  */
 
-/** Match the Harness `/api` bridge default (160 MiB). */
-export const DEFAULT_MAX_REQUEST_BYTES = 160 * 1024 * 1024
+/** Match the Harness `/api` bridge default (300 MiB). */
+export const DEFAULT_MAX_REQUEST_BYTES = 300 * 1024 * 1024
 
 /**
  * Time for a remote client to finish sending headers plus body.

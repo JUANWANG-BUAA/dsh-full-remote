@@ -10,7 +10,7 @@ import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react
 import { RemoteCockpit } from './RemoteCockpit.tsx'
 import type { CockpitConnection } from './cockpit-connection.ts'
 import { useInteractionSubmission } from './use-interaction-submission.ts'
-import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useLanguage, type LanguageController } from './language.ts'
 import type { ReverseProxyTranslate } from './i18n.ts'
 import {
@@ -24,7 +24,7 @@ import {
 } from './pending-source.ts'
 import css from './interaction.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'shell.overlay': { kind: 'list', scope: 'root' }
   }

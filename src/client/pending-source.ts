@@ -11,9 +11,10 @@
  */
 import type { ISessions, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PendingApproval } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type {
-  SessionPendingInteraction, SessionStatus, SessionStatusSnapshot, UiSession,
-} from '@deepseek-ai/dsh-client-ui-session/client'
+  SessionStatus, SessionStatusSnapshot, UiSessionStatus,
+} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import { isLoopbackHost } from '../hosts.ts'
 
@@ -214,7 +215,10 @@ export type PendingSource = {
  * arrive answerable, published by their owning domain (questions,
  * approvals) — this source never instantiates a Session.
  */
-export function createPendingSource(sessions: ISessions, uiSession: UiSession): PendingSource {
+export function createPendingSource(
+  sessions: ISessions,
+  sessionStatus: Pick<UiSessionStatus, 'getSnapshot' | 'subscribe'>,
+): PendingSource {
   const listeners = new Set<() => void>()
   const waits = new Map<string, SessionPendingInteraction>()
   let snapshot = EMPTY_STATE
@@ -227,7 +231,7 @@ export function createPendingSource(sessions: ISessions, uiSession: UiSession): 
   const collect = () => {
     if (disposed) return
     const list = sessions.list.getSnapshot()
-    const status: SessionStatusSnapshot = uiSession.sessionStatus.getSnapshot()
+    const status: SessionStatusSnapshot = sessionStatus.getSnapshot()
     const items: RemotePendingItem[] = []
     const views: RemoteSessionView[] = []
     const nextWaits = new Map<string, SessionPendingInteraction>()
@@ -264,7 +268,7 @@ export function createPendingSource(sessions: ISessions, uiSession: UiSession): 
   }
 
   const listUnsub = sessions.list.subscribe(collect)
-  const statusUnsub = uiSession.sessionStatus.subscribe(collect)
+  const statusUnsub = sessionStatus.subscribe(collect)
   collect()
 
   return {

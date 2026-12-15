@@ -70,7 +70,7 @@ if (harnessDir !== undefined) {
   assertUnique('Harness web-app', baseIds)
 } else {
   // A small fixture keeps local validation useful without a sibling checkout.
-  baseIds = ['directory-picker']
+  baseIds = ['directory-picker', 'ui-directory-picker-browse', 'ui-directory-picker-native']
 }
 let finalIds = applyPatchIds(baseIds, pluginPatch, 'dsh-full-remote')
 for (const path of extra) {

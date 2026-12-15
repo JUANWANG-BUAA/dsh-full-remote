@@ -345,9 +345,9 @@ describe('index enhancements', () => {
     assert.match(out, /typeof c\.randomUUID!=="function"/)
     assert.match(out, /AbortSignal/)
     assert.match(out, /AS\.any/)
-    assert.match(out, /__DSH_FULL_REMOTE_TRUSTED__/)
-    assert.match(out, /__ModuleLoader__/)
-    assert.match(out, /@deepseek-ai\/dsh-client-connection/)
+    assert.doesNotMatch(out, /__DSH_FULL_REMOTE_TRUSTED__/)
+    assert.doesNotMatch(out, /__ModuleLoader__/)
+    assert.doesNotMatch(out, /@deepseek-ai\/dsh-client-connection/)
   })
 })
 

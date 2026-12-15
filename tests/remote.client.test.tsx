@@ -38,7 +38,6 @@ function api(overrides: Partial<ProxyApi> = {}): ProxyApi {
       auditLog: true,
       allowTokenRead: true,
       trustForwardedFor: false,
-      trustBootstrap: true,
     }),
     invite: vi.fn().mockResolvedValue({
       inviteUrl: 'http://127.0.0.1:3081/_dsh_reverse_proxy/login?invite=one-time',

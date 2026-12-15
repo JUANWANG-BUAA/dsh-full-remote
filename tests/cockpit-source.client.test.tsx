@@ -1,6 +1,6 @@
 import type { ISessions, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { PendingApproval } from '@deepseek-ai/dsh-client-ui-approval/client'
-import type { SessionStatus, SessionStatusSnapshot, UiSession } from '@deepseek-ai/dsh-client-ui-session/client'
+import type { SessionStatus, SessionStatusSnapshot, UiSessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { PendingQuestion } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import { describe, expect, it, vi } from 'vitest'
 import { createPendingSource, type RemotePendingState } from '../src/client/pending-source.ts'
@@ -45,7 +45,7 @@ function status(facts: Omit<Partial<SessionStatus>, 'pendingInteraction'> & {
   pendingInteraction?: InteractionFixture
 } = {}): SessionStatus {
   // Private domain state is intentionally outside this projection-level test double.
-  return { running: undefined, pendingInteraction: undefined, completionUnread: false, ...facts } as SessionStatus
+  return { running: undefined, pendingInteraction: undefined, completionUnread: false, completionFailed: false, ...facts } as SessionStatus
 }
 
 function approval(key = 'a:1', sessionId = 's1') {
@@ -69,8 +69,7 @@ function harness(initialList = list(), initialStatus: SessionStatusSnapshot = ne
   const catalog = store(initialList)
   const statuses = store(initialStatus)
   const sessions = { list: catalog } as unknown as ISessions
-  const uiSession = { sessionStatus: statuses } as unknown as UiSession
-  return { catalog, statuses, source: createPendingSource(sessions, uiSession) }
+  return { catalog, statuses, source: createPendingSource(sessions, statuses as unknown as UiSessionStatus) }
 }
 
 const answer = { answers: [{ id: 'q', selected: ['Yes'] }] }

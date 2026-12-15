@@ -275,7 +275,7 @@ describe('createPendingSource', () => {
     const uiSession = fakeUiSession([
       { kind: 'approval', key: 'a:9', sessionId: 's1', toolName: 'bash', reason: 'why', answerable: true, answer },
     ])
-    const source = createPendingSource(sessions as never, uiSession as never)
+    const source = createPendingSource(sessions as never, uiSession.sessionStatus as never)
     expect(source.getSnapshot().items).toEqual([expect.objectContaining({
       key: 'a:9',
       ready: true,
@@ -300,7 +300,7 @@ describe('createPendingSource', () => {
       answer,
       dismiss,
     }])
-    const source = createPendingSource(sessions as never, uiSession as never)
+    const source = createPendingSource(sessions as never, uiSession.sessionStatus as never)
     expect(source.getSnapshot().items).toEqual([expect.objectContaining({
       key: 'q:1',
       presentation: 'question',
@@ -317,7 +317,7 @@ describe('createPendingSource', () => {
   it('refuses a stale key once the interaction is gone', async () => {
     const sessions = fakeSessions({ s1: 'Demo' })
     const uiSession = fakeUiSession([])
-    const source = createPendingSource(sessions as never, uiSession as never)
+    const source = createPendingSource(sessions as never, uiSession.sessionStatus as never)
     await expect(source.answerApproval('gone', 'rejected')).rejects.toThrow('no longer pending')
     await expect(source.cancelQuestion('gone')).rejects.toThrow('no longer pending')
     source.dispose()

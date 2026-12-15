@@ -11,21 +11,21 @@ import {
 } from '../src/directory-picker.ts'
 
 describe('browse directory-picker pin decision', () => {
-  it('pins when the official browse rows are absent', () => {
+  it('pins when the official host browse row is absent (even when ui-directory-picker-browse is resident)', () => {
     assert.equal(shouldPinBrowseDirectoryPicker({
       nativeOptOut: false,
-      existingIds: ['directory-picker', 'reverse-proxy'],
+      existingIds: ['directory-picker', 'ui-directory-picker-browse', 'reverse-proxy'],
     }), true)
   })
 
-  it('does not pin when another plugin already inserted the official ids', () => {
+  it('does not pin when another plugin already inserted the host browse id', () => {
     assert.equal(shouldPinBrowseDirectoryPicker({
       nativeOptOut: false,
       existingIds: ['directory-picker', 'directory-picker-browse', 'ui-directory-picker-browse'],
     }), false)
   })
 
-  it('does not pin when only one of the official browse ids is present', () => {
+  it('does not pin when only the host browse id is present', () => {
     assert.equal(shouldPinBrowseDirectoryPicker({
       nativeOptOut: false,
       existingIds: ['directory-picker-browse'],
@@ -45,13 +45,12 @@ describe('browse directory-picker pin decision', () => {
       entries: () => [
         { options: { id: 'include' } },
         { id: 'include:directory-picker-browse', options: { id: 'directory-picker-browse' } },
-        { id: 'include:ui-directory-picker-browse', options: { id: 'ui-directory-picker-browse' } },
       ],
       create: async () => 'x',
     }
     assert.deepEqual(
       loaderEntryIds(loader).filter(id => id.includes('directory-picker')),
-      ['directory-picker-browse', 'ui-directory-picker-browse'],
+      ['directory-picker-browse'],
     )
     assert.equal(shouldPinBrowseDirectoryPicker({
       nativeOptOut: false,
@@ -87,18 +86,22 @@ describe('optional loader lookup', () => {
 })
 
 describe('pinBrowseDirectoryPicker', () => {
-  it('creates host then UI and rolls back the host if UI create fails', async () => {
-    const removed: string[] = []
+  it('creates only the host browse backend and cleans up on failure', async () => {
+    const created: string[] = []
     const loader = {
       store: {},
       create: async ({ name }: { name: string }) => {
-        if (name.includes('ui-directory-picker-browse')) throw new Error('ui missing')
+        created.push(name)
         return 'host-1'
       },
-      remove: async (id: string) => { removed.push(id) },
+      remove: async () => {},
     }
-    await assert.rejects(() => pinBrowseDirectoryPicker(loader), /ui missing/)
-    assert.deepEqual(removed, ['host-1'])
+    assert.deepEqual(await pinBrowseDirectoryPicker(loader), ['host-1'])
+    assert.deepEqual(created, ['@deepseek-ai/dsh-host-directory-picker-browse'])
+
+    await assert.rejects(() => pinBrowseDirectoryPicker({
+      create: async () => { throw new Error('host missing') },
+    }), /host missing/)
   })
 
   it('unpins created ids in reverse order', async () => {
@@ -112,15 +115,18 @@ describe('pinBrowseDirectoryPicker', () => {
 })
 
 describe('startBrowsePin', () => {
-  it('creates both faces when the tree has no official browse ids', async () => {
+  it('creates the host backend when absent from the tree even if UI browse is resident', async () => {
     const created: string[] = []
     const loader = {
       store: { include: {} },
-      entries: () => [{ options: { id: 'include' } }],
+      entries: () => [
+        { options: { id: 'include' } },
+        { options: { id: 'ui-directory-picker-browse' } },
+      ],
       create: async ({ name }: { name: string }) => {
-        const id = name.includes('ui-') ? 'ui' : 'host'
-        created.push(id)
-        return id
+        assert.equal(name, '@deepseek-ai/dsh-host-directory-picker-browse')
+        created.push('host')
+        return 'host'
       },
       remove: async (id: string) => {
         const index = created.indexOf(id)
@@ -129,12 +135,12 @@ describe('startBrowsePin', () => {
     }
     const pin = startBrowsePin({ get: () => loader }, false, () => {})
     await pin.ready
-    assert.deepEqual(created, ['host', 'ui'])
+    assert.deepEqual(created, ['host'])
     await pin.dispose()
     assert.deepEqual(created, [])
   })
 
-  it('does not create when nested entries already carry the official ids', async () => {
+  it('does not create when nested entries already carry the host browse id', async () => {
     let creates = 0
     const pin = startBrowsePin({
       get: () => ({
@@ -152,10 +158,9 @@ describe('startBrowsePin', () => {
 })
 
 describe('canonical ids', () => {
-  it('match the ids deepseek-harness-auth inserts', () => {
+  it('match the host browse id shared with deepseek-harness-auth', () => {
     assert.deepEqual([...CANONICAL_BROWSE_ENTRY_IDS], [
       'directory-picker-browse',
-      'ui-directory-picker-browse',
     ])
   })
 })

@@ -6,13 +6,13 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![GitHub Repo stars](https://img.shields.io/github/stars/JUANWANG-BUAA/dsh-full-remote?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/stargazers)
 [![GitHub last commit](https://img.shields.io/github/last-commit/JUANWANG-BUAA/dsh-full-remote?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/commits/main)
-[![Node](https://img.shields.io/badge/node-%5E22.19%20%7C%7C%20%3E%3D24-339933?style=flat-square&logo=nodedotjs&logoColor=white)](./package.json)
-[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
+[![Node](https://img.shields.io/badge/node-%5E24.22.3%20%7C%7C%20%3E%3D26.13.1-339933?style=flat-square&logo=nodedotjs&logoColor=white)](./package.json)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.3.0--rc.2-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](https://github.com/JUANWANG-BUAA/dsh-full-remote/pulls)
 
 **Listed in [awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)** · DeepSeek Harness plugin
 
-**Current release: [v0.5.0](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.5.0)** · Distributed through GitHub Releases
+**Current release: [v0.6.0](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.6.0)** · Targets DeepSeek Harness `0.3.0-rc.2` (distributed through GitHub Releases)
 
 **English** | [中文](./README.zh.md)
 
@@ -23,16 +23,29 @@ so the Web UI can be used through a public tunnel or from a device on the
 local network while privileged APIs such as settings, credentials, and
 directory browsing remain available.
 
-## New in 0.5.0
+## Before you install: Official options & ecosystem alternatives
 
-- A selectable cross-session **Task cockpit** for approvals, questions, plan review
+> [!NOTE]
+> DeepSeek Harness (`0.3.0+`) now covers basic remote access natively, and mature community projects serve mobile-first and relay workflows well. **Check the official options and community alternatives below first; `dsh-full-remote` stays maintained and adapted to `0.3.0-rc.2` specifically for users who want a zero-relay, MIT-licensed, auditable self-hosted gateway.**
+
+- **Official DeepSeek Harness (`0.3.0+`)** provides built-in remote and public-deployment support, including `--host` / `--trusted-host` flags, native settings persistence for authenticated `owner` peers on remote origins, responsive layout, device management, and experimental `im-bundle` / `liveshare` bundles. If the upstream workflow meets your needs, prefer it out of the box.
+- **Mature community alternatives** specialize in dedicated remote and mobile workflows:
+  - [`ccch1mneyyy/dsh-Go`](https://github.com/ccch1mneyyy/dsh-Go) — Go relay / remote server and mobile companion solution
+  - [`shaobeichen/dsh-pocket`](https://github.com/shaobeichen/dsh-pocket) — mobile-first client and pocket companion experience
+  - [`WNLUO/dsh-mobile-plugin`](https://github.com/WNLUO/dsh-mobile-plugin) — mobile UX plugin for Harness Web
+- **Where `dsh-full-remote` fits:** Continues to be maintained and kept compatible with official DSH (`0.3.0-rc.2`) as a **self-hosted, zero-third-party-relay, MIT-licensed HTTP/SSE/WebSocket gatekeeper** with independent auditability:
+  - keeps DSH bound to `127.0.0.1` while enforcing its own 192-bit access token, per-device session cookies (`HttpOnly`, `SameSite=Strict`, hashed at rest) with IP tracking and instant revocation, optional first-visit approval, per-IP brute-force lockouts, CIDR allowlists, one-time QR invites, structured JSONL audit logs, and an optional Cloudflare Quick Tunnel;
+  - no external relay servers, no closed binaries outside optional `cloudflared`, and a small TypeScript codebase you can inspect directly.
+
+## New in 0.6.0
+
+- **Full adaptation to DeepSeek Harness `0.3.0-rc.2`**: Node `^24.22.3 || >=26.13.1`, React 19, Cordis `~4.2.0`, `engines.dsh` compatibility declaration, `webserver/entry-url` launch-token resolution, `auth: 'required'` + owner principal guard on control routes, `uiSession.sessionStatus`, `directory.browser` -> `directory.browser.web` Factory routing, native remote settings persistence (no `isLoopback` monkey-patch), and `300 MiB` `maxRequestBytes` default.
+- Retains the **0.5.0** selectable cross-session **Task cockpit** for approvals, questions, plan review
   and session navigation; page-lifetime drafts, offline guards and no write replay.
-- Negotiated Brotli/gzip, device-isolated encoded static caching, an owned upstream
+- Retains negotiated Brotli/gzip, device-isolated encoded static caching, an owned upstream
   connection pool, activity-aware expiry and visibility-aware, non-overlapping polling.
-- Keeps DeepSeek Harness **0.2.1-rc.2** compatibility and the existing authentication
-  and loopback-only proxy-management boundary.
 
-### Measured gains — and trade-offs
+### Measured gains — and trade-offs (0.5.0 benchmark)
 
 Fifteen paired local HTTP rounds against the previous **already-gzipped** version;
 these are cumulative request times, **not LCP or real mobile page-load measurements**.
@@ -52,8 +65,8 @@ Full method, same-encoding controls, limits and reproduction:
 ## 60-second quick start
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 dsh --profile web
 ```
 
@@ -78,21 +91,22 @@ to the Internet. For composition details, see
 
 ## Problem
 
-DeepSeek Harness binds its Web server to a loopback address and only
-accepts privileged requests when the `Host` and `Origin` headers refer to
-a loopback address. When the UI is reached through a generic tunnel, these
-headers carry the public hostname and the trust check fails. The page
-loads, but the following methods return 403:
-
-- `settings.*`
-- `credentials.*`
-- `host.listDirectory`
+By default, DeepSeek Harness binds its Web server to `127.0.0.1` and only
+accepts privileged requests when `Host` and `Origin` resolve to a loopback
+address (unless you explicitly start Harness with `--trusted-host` / `--host`).
+When a default loopback instance is placed behind a generic tunnel without
+header rewriting, privileged RPCs return 403 (`settings.*`, `credentials.*`,
+`host.listDirectory`). Conversely, exposing Harness directly via `--host` /
+`--trusted-host` bypasses this loopback check without giving you per-device
+revocation, first-visit approval, brute-force IP lockout, CIDR allowlists,
+one-time QR invites, or JSONL audit logs.
 
 | Approach | Result |
 |---|---|
-| Generic tunnel (SSH port forward, Caddy, binding `0.0.0.0`) | Page loads; `settings.*` / `credentials.*` / `host.listDirectory` return 403 |
-| LAN-only plugin without authentication | Usable on the local network; not suitable for public exposure |
-| Password prompt without header rewriting | Requests are authenticated, but the privileged APIs remain blocked |
+| Generic tunnel in front of default loopback DSH (SSH port forward, plain Caddy) | Page loads; `settings.*` / `credentials.*` / `host.listDirectory` return 403 |
+| Official `--host` / `--trusted-host` (`0.3.0+`) | Works natively with official Harness auth; no extra per-device gateway / CIDR / invite / audit layer |
+| LAN-only setup without strong authentication | Usable only inside a trusted local network; not suitable for public exposure |
+| Gateway auth without Host/Origin handling on loopback DSH | Requests authenticate at the edge, but DSH loopback checks still reject privileged APIs |
 
 ## Solution
 
@@ -243,7 +257,7 @@ flowchart LR
   included.
 - Image paste/drop for `deepseek-v4-flash-vision-exp` (and other
   image-capable routes) goes through the same authenticated `/api`
-  path. The default body cap is 160 MiB, matching Harness. Raster
+  path. The default body cap is 300 MiB, matching Harness `0.3.0`. Raster
   image responses are not gzipped
 - For a phone-friendly layout (full-width session area, directory drawer,
   adapted dialogs), pair it with a mobile-layout plugin such as
@@ -254,31 +268,30 @@ and repeatable checks.
 
 ## Requirements
 
-- Node.js `^22.19.0 || >=24`
-- A DeepSeek Harness **web** profile running **0.2** (`0.2.1-rc.2`, the npm
-  `next` dist-tag and the version shipped by DeepSeek Harness Desktop 0.2.1).
-  The plugin depends on the `webServer` and Host `connection` services plus the
-  0.2 client services (`uiSession`, `uiWorkspace`, `ui-approval`,
-  `ui-user-questions`) and is not intended for headless profiles. 0.1.x is no
-  longer supported: the 0.2 client removed `@deepseek-ai/dsh-client-runtime`
-  and moved pending interactions into the `uiSession` registry. 0.2.1 adds the
-  Remote access snapshot (`dsh-api-remote-access`); it does not restrict the
-  browsers this proxy serves — see
-  [compatibility](./docs/compatibility.md#deepseek-harness-021).
+- Node.js `^24.22.3 || >=26.13.1`
+- A DeepSeek Harness **web** profile running **0.3** (`0.3.0-rc.2`,
+  `engines.dsh: >=0.3.0-alpha.1 <0.4.0`, Cordis `~4.2.0`, React 19). The
+  plugin depends on `webServer` (`auth: 'required'` on control routes), Host
+  `connection`, `webserver/entry-url`, and the 0.3 client services (`sessions`,
+  `uiSession`, `uiSession.sessionStatus`, `uiWorkspace`,
+  `ui-directory-picker-browse`, `ui-approval`, `ui-user-questions`,
+  `ui-settings`). It is not intended for headless profiles — see
+  [compatibility](./docs/compatibility.md#deepseek-harness-030).
 
 ## Installation
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/SHA256SUMS
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/SHA256SUMS
 shasum -a 256 -c SHA256SUMS
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 dsh --profile web
 ```
 
-The current release is **v0.5.0**. npm publication is separate and currently
-lags behind the GitHub release, so use the attached tarball above when
-installing or upgrading this version.
+The current release is **v0.6.0** (for DeepSeek Harness `0.3.0-rc.2`). npm
+publication is separate and previously lagged behind GitHub Releases, so use
+the verified GitHub Release tarball above when installing or upgrading. If you
+still run Harness `0.2.1-rc.2`, install [v0.5.0](https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/tag/v0.5.0) instead.
 
 1. Open `http://127.0.0.1:3080`.
 2. Open **Settings → Reverse proxy** (last entry in the left navigation).
@@ -345,12 +358,12 @@ Download the current GitHub release and add its tarball to the existing web
 profile:
 
 ```sh
-curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.5.0/dsh-full-remote-0.5.0.tgz
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+curl -fLO https://github.com/JUANWANG-BUAA/dsh-full-remote/releases/download/v0.6.0/dsh-full-remote-0.6.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-0.6.0.tgz
 ```
 
 Then restart `dsh web`. This replaces an older registry-installed or tarball
-version with **v0.5.0**.
+version with **v0.6.0**.
 
 ### Language
 
@@ -419,7 +432,7 @@ Common options:
     requestTimeoutMs: 300000     # timeout for the complete request (headers + body); covers remote vision uploads
     upstreamTimeoutMs: 15000     # TCP connect + first POST byte after the body; not applied to SSE GET
     commandTimeoutMs: 300000     # first POST byte for host commands (/compact): /api/commands/execute, or a session.prompt whose single text part starts with "/"
-    maxRequestBytes: 167772160   # 160 MiB; matches the Harness /api image envelope
+    maxRequestBytes: 314572800   # 300 MiB; matches the Harness 0.3.0 /api body limit
     sessionIdleSeconds: 0        # 0: off; otherwise idle timeout in seconds
     auditLog: true
     allowTokenRead: false        # safer default; enable only for local token re-read
@@ -436,12 +449,14 @@ package `Config` schema (`src/config.ts`) and
 
 Two points to note:
 
-- Installing the plugin pins the in-app directory picker so that a phone
-  can add workspaces. By default the stock adaptive picker is disabled and
-  the browse pair is created at runtime unless another plugin already
-  inserted it. Set `DSH_FULL_REMOTE_USE_NATIVE_PICKER=1` before boot only
-  when you deliberately want the host's native chooser and do not need
-  remote directory browsing.
+- Installing the plugin keeps the in-app directory browser active so a phone can
+  add workspaces. By default the stock adaptive `directory-picker` row is
+  disabled, the host pins `directory-picker-browse` at runtime when absent and
+  advertises `__DSH_FULL_REMOTE_BROWSE_PICKER__`, and the client routes
+  `directory.browser` to `web-app`'s resident `directory.browser.web` Factory.
+  Set `DSH_FULL_REMOTE_USE_NATIVE_PICKER=1` before boot only when you
+  deliberately want the host's native chooser and do not need remote directory
+  browsing.
 - `backendHost` must remain a loopback address. A wildcard or non-loopback
   value is rejected at load time.
 
@@ -455,8 +470,10 @@ access-control layer provided by this plugin consists of:
 - an `HttpOnly`, `SameSite=Strict` session cookie per device, carrying a
   per-device secret of which only a hash is stored;
 - a fixed delay plus a per-IP `429` lockout on failed logins;
-- loopback-only control routes (`/dsh-reverse-proxy/*`), which require a
-  control header and are never forwarded through the public proxy;
+- loopback-only control routes (`/dsh-reverse-proxy/*`), registered with
+  `auth: 'required'`, checked for an `owner` principal
+  (`peer.principal.kind === 'owner'`), guarded by a control header, and never
+  forwarded through the public proxy;
 - removal of spoofable forwarding and hop-by-hop headers, so the proxy's
   own cookie never reaches the backend;
 - optional `trustForwardedFor`: when enabled, only a loopback peer's
@@ -484,25 +501,26 @@ from the internet:
 ## Limitations
 
 - Control actions (start, stop, reveal token, change listen address) can
-  only be performed from the local Harness window, not from the tunnel
-  URL.
-- Settings persistence on a remote page relies on a temporary trust pin
-  until Harness provides a proper deployment trust field. On Harness
-  `0.1.0-rc.8` and later, that pin must survive the official ModuleLoader
-  `create()` replacing `load`; otherwise Settings → Models shows
-  `settings are unavailable in this browser`. "Open on host" from a phone
-  acts on the machine running Harness.
+  only be performed from an authenticated local owner Harness window, not
+  from the tunnel URL.
+- DeepSeek Harness `0.3.0+` natively supports remote settings persistence for
+  authenticated `owner` peers, so no `ModuleLoader` or `connection.isLoopback`
+  hijack is needed (only lightweight `crypto.randomUUID` and `AbortSignal.any`
+  polyfills remain for insecure LAN / older browsers). "Open on host" from a
+  phone acts on the machine running Harness.
 - `allowTokenRead` defaults to `false`. When explicitly enabled, `GET /token`
-  is served over loopback HTTP, so any local process that sends the control
-  header can read the token; rotation always returns the replacement token.
+  is served over loopback HTTP, so any authenticated local owner session (or
+  authorized local caller) that passes `auth: 'required'` and the control header
+  can read the token; rotation always returns the replacement token.
 - By default, a tunnel running on the same machine makes every remote
   client appear as `127.0.0.1` to the proxy. `allowedCidrs` and per-IP
   login lockout therefore apply to the tunnel as a whole unless
   `trustForwardedFor: true` is set behind a trusted local edge.
-- The plugin replaces Harness's remote trust check with its own
+- The plugin replaces Harness's remote `Host`/`Origin` check with its own
   access-control layer. A defect in this layer has serious consequences.
-  If Harness provides official remote access in the future, the role of
-  this plugin should be reassessed.
+  Official DeepSeek Harness `0.3.0+` now offers built-in remote options
+  alongside mature community projects — review the [comparison at the top](#before-you-install-official-options--ecosystem-alternatives)
+  before choosing this reverse-proxy approach.
 - The one-click quick tunnel: the URL is random per start (old invites
   and logins stop working), Cloudflare positions quick tunnels as
   temporary/testing with terms limiting heavy non-HTML content, and the
@@ -523,7 +541,7 @@ from the internet:
 
 ```sh
 pnpm pack
-dsh plugin --profile web add ./dsh-full-remote-0.5.0.tgz
+dsh plugin --profile web add ./dsh-full-remote-*.tgz
 ```
 
 Git installs run the `prepare` build. On pnpm ≥ 10 allow it:

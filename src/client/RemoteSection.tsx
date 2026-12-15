@@ -5,7 +5,7 @@
  * status card. The shell owns the dialog chrome and nav.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AuditResult, InviteResult, ProxyApi, ProxyStatus, SelfCheckResult, SessionInfo, TunnelStatus } from './types.ts'
 import { DevicesSection } from './DevicesSection.tsx'
 import { createVisibilityPolling } from './visibility-polling.ts'
@@ -470,12 +470,6 @@ export function RemoteSection({ api, t, language }: RemoteSectionProps) {
     if (fenceDetail !== undefined) {
       selfCheckRows.push({ tone: check.fence.ok ? 'ok' : 'warn', text: fenceDetail })
     }
-    selfCheckRows.push({
-      tone: check.bootstrapFailed === true ? 'warn' : 'ok',
-      text: check.bootstrapFailed === true
-        ? t('check.bootstrapFail')
-        : check.trustBootstrap === true ? t('check.bootstrapOk') : t('check.bootstrapMissing'),
-    })
     selfCheckRows.push({ tone: 'ok', text: check.tls ? t('check.tlsOn') : t('check.tlsOff') })
     selfCheckRows.push({ tone: check.auditLog ? 'ok' : 'warn', text: check.auditLog ? t('check.auditOn') : t('check.auditOff') })
     selfCheckRows.push({
